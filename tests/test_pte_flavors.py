@@ -123,5 +123,32 @@ class TestPTEFlavors(unittest.TestCase):
             self.assertEqual(data["status"], "dry_run_cpu_ok")
 
 
+    def test_extract_receipt_blocks_path_traversal(self) -> None:
+        import json, shutil, subprocess, sys, tempfile
+        from pathlib import Path
+        orig_script = Path(__file__).resolve().parent.parent / "scripts" / "extract_receipt.py"
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            fake_root = td_path / "repo"
+            (fake_root / "scripts").mkdir(parents=True)
+            copied_script = fake_root / "scripts" / "extract_receipt.py"
+            shutil.copy2(orig_script, copied_script)
+            abs_target = td_path / "abs_evil.pte"
+            rel_target = td_path / "rel_evil.pte"
+            for bad_name in ("../../rel_evil.pte", str(abs_target), "sub/evil.pte"):
+                payload = json.dumps({"adapters_b64": {bad_name: "AA=="}})
+                nb = {"cells": [{"outputs": [{"output_type": "stream", "text": [
+                    "=== PTE_FLAVORS_RECEIPT_JSON_START ===\n",
+                    payload + "\n",
+                    "=== PTE_FLAVORS_RECEIPT_JSON_END ===\n",
+                ]}]}]}
+                nb_path = td_path / "bad.ipynb"
+                nb_path.write_text(json.dumps(nb), encoding="utf-8")
+                res = subprocess.run([sys.executable, str(copied_script), "--ipynb", str(nb_path)], capture_output=True, text=True)
+                self.assertNotEqual(res.returncode, 0, f"Expected traversal rejection for {bad_name}")
+                self.assertFalse(rel_target.exists(), f"Traversal escaped to {rel_target}")
+                self.assertFalse(abs_target.exists(), f"Absolute path wrote {abs_target}")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -45,17 +45,17 @@ Sample `layer12:gate_proj` SHA-256 across every arm: `d39ccadb07836d63a0b55040f3
 ## 3. 3-Point Hardware Page-Size & Live C `mmap` Proofs
 
 - **CUDA VMM probe (`NVIDIA A100-SXM4-40GB`, driver `13000`):** `granularity_minimum_bytes = 2,097,152` (`2.0 MiB`), `512.0x` coarser than Linux `4 KiB`, `128.0x` coarser than Apple Silicon `16 KiB`, `256` BF16 rows per granule (`48` granules per `gate_proj`).
-- **Live Linux `4-KiB` C `mmap` proof** (real `Qwen3-8B` `layer12:gate_proj`, `100,663,296` B `0444`, Flavor A Medicare `32.00 KiB` <-> Flavor B SQL `10.383 KiB`):
-  - `remaps_a`: `1,244` (`1,166` changed rows), `remaps_b`: `442` (`429` changed rows)
-  - `attach_a_ms`: `5.054`, `attach_b_ms`: `1.861`, **`hot_switch_ms`: `3.081`**
+- **Live Linux `4-KiB` C `mmap` proof** (single layer `layer_slot=0`, real `Qwen3-8B` `layer12:gate_proj`, `100,663,296` B `0444`, Flavor A Medicare `32.00 KiB` <-> Flavor B SQL `10.383 KiB`):
+  - `remaps_a`: `1,244` (`622/4,092` = `15.2%` of full-adapter swaps; `1,166` changed rows), `remaps_b`: `442` (`221/1,325` = `16.7%` of full-adapter swaps; `429` changed rows)
+  - `attach_a_ms`: `5.054`, `attach_b_ms`: `1.861`, **`hot_switch_ms`: `3.081`** (1 of 8 layers)
   - `bitwise_mismatches_a`: `0`, `bitwise_mismatches_b`: `0`, `sha256_unchanged`: `true`
-  - `gemv_base_ms`: `2.936` vs `gemv_mmu_a_ms`: `2.920` (copy fallback: `2.932`)
-  - `smaps_rollup_kb`: `rss=493264`, `pss=295321`, `shared_clean=1472`, `private_dirty=196880`
-- **Live Apple Silicon macOS `16-KiB` C `mmap` proof** (`os: "darwin"`, `os_page_bytes: 16384`, `100,663,296` B `0444` synthetic backing, real `adapters/flavor_a_medicare_16k.pte` <-> synthetic `16-KiB` Flavor B):
-  - `remaps_a`: `384` (`768` changed rows)
-  - `attach_a_ms`: `0.400`, `attach_b_ms`: `0.390`, **`hot_switch_ms`: `0.412`**
+  - `gemv_base_ms`: `2.936` vs `gemv_mmu_a_ms`: `2.920` (copy fallback: `2.932`, measured over `512/12,288` rows)
+  - `smaps_rollup_kb`: `rss=493264`, `pss=295321`, `shared_clean=1472`, `private_dirty=196880` (`pss - private_dirty = 98,441 KiB` confirms ~1x `96 MiB` physical sharing across the 3 `mmap` views; the two `96 MiB` `copy_a`/`copy_b` buffers explain `private_dirty`)
+- **Live Apple Silicon macOS `16-KiB` C `mmap` proof** (single layer `layer_slot=0`, `os: "darwin"`, `os_page_bytes: 16384`, `100,663,296` B `0444` synthetic backing, real `adapters/flavor_a_medicare_16k.pte` <-> synthetic `16-KiB` Flavor B):
+  - `remaps_a`: `384` (`192/1,535` = `12.5%` of full-adapter swaps; `768` changed rows)
+  - `attach_a_ms`: `0.400`, `attach_b_ms`: `0.390`, **`hot_switch_ms`: `0.412`** (1 of 8 layers)
   - `bitwise_mismatches_a`: `0`, `bitwise_mismatches_b`: `0`, `sha256_unchanged`: `true`
-  - `gemv_base_ms`: `0.923` vs `gemv_mmu_a_ms`: `0.924` (copy fallback: `0.937`)
+  - `gemv_base_ms`: `0.923` vs `gemv_mmu_a_ms`: `0.924` (copy fallback: `0.937`, measured over `512/12,288` rows)
 
 ## 60-Second Playable Proof
 

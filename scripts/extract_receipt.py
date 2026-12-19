@@ -34,12 +34,23 @@ def main() -> int:
     raw_json = full_log[i0:i1].strip()
     data = json.loads(raw_json)
 
-    adapters_dir = ROOT / "adapters"
+    adapters_dir = (ROOT / "adapters").resolve()
     adapters_dir.mkdir(parents=True, exist_ok=True)
     b64_map = data.pop("adapters_b64", {})
     decoded = []
     for name, b64 in sorted(b64_map.items()):
-        p = adapters_dir / name
+        if (
+            not isinstance(name, str)
+            or not name
+            or "/" in name
+            or "\\" in name
+            or name in (".", "..")
+            or Path(name).name != name
+        ):
+            raise SystemExit(f"Refusing unsafe adapter filename in receipt: {name!r}")
+        p = (adapters_dir / name).resolve()
+        if not p.is_relative_to(adapters_dir):
+            raise SystemExit(f"Refusing adapter path outside adapters/: {name!r}")
         raw = base64.b64decode(b64)
         p.write_bytes(raw)
         decoded.append(f"{name} ({len(raw):,} B)")
