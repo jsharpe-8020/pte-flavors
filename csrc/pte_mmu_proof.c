@@ -139,30 +139,81 @@ static uint32_t rd_u32(const uint8_t *p) {
     return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 }
 static uint16_t rd_u16(const uint8_t *p) {
-    return (uint16_t)p[0] | ((uint16_t)p[1] << 8);
+    return (uint16_t)(((uint16_t)p[0]) | ((uint16_t)p[1] << 8));
+}
+
+static int read_full(int fd, uint8_t *buf, size_t n) {
+    size_t got = 0;
+    while (got < n) {
+        ssize_t r = read(fd, buf + got, n - got);
+        if (r < 0) {
+            if (errno == EINTR) continue;
+            return -1;
+        }
+        if (r == 0) return -1;
+        got += (size_t)r;
+    }
+    return 0;
 }
 
 static PteFile load_pte(const char *path) {
     int fd = open(path, O_RDONLY);
     if (fd < 0) { perror("open pte"); exit(1); }
     struct stat st;
-    if (fstat(fd, &st) != 0) { perror("fstat pte"); exit(1); }
-    uint8_t *buf = (uint8_t *)malloc((size_t)st.st_size);
-    if (!buf) { fprintf(stderr, "oom pte\n"); exit(1); }
-    if (read(fd, buf, (size_t)st.st_size) != st.st_size) { perror("read pte"); exit(1); }
+    if (fstat(fd, &st) != 0) { perror("fstat pte"); close(fd); exit(1); }
+    if (st.st_size < 32) {
+        fprintf(stderr, "invalid PTEADPT1 header (truncated): %s\n", path);
+        close(fd);
+        exit(1);
+    }
+    size_t fsz = (size_t)st.st_size;
+    uint8_t *buf = (uint8_t *)malloc(fsz);
+    if (!buf) { fprintf(stderr, "oom pte\n"); close(fd); exit(1); }
+    if (read_full(fd, buf, fsz) != 0) {
+        perror("read pte");
+        free(buf);
+        close(fd);
+        exit(1);
+    }
     close(fd);
-    if (st.st_size < 32 || memcmp(buf, "PTEADPT1", 8) != 0) {
-        fprintf(stderr, "invalid PTEADPT1 header: %s\n", path); exit(1);
+    if (memcmp(buf, "PTEADPT1", 8) != 0) {
+        fprintf(stderr, "invalid PTEADPT1 magic: %s\n", path);
+        free(buf);
+        exit(1);
+    }
+    uint32_t version = rd_u32(buf + 8);
+    uint32_t mode = rd_u32(buf + 12);
+    if (version != 1 || mode != 1) {
+        fprintf(stderr, "unsupported PTEADPT1 version=%u mode=%u: %s\n", version, mode, path);
+        free(buf);
+        exit(1);
     }
     PteFile f;
     f.page_bytes = rd_u32(buf + 16);
     f.num_entries = rd_u32(buf + 20);
     f.hidden_size = rd_u32(buf + 24);
     f.intermediate_size = rd_u32(buf + 28);
-    if ((size_t)st.st_size != 32 + (size_t)f.num_entries * 8) {
-        fprintf(stderr, "bad pte length\n"); exit(1);
+    if (f.page_bytes == 0 || (f.page_bytes & (f.page_bytes - 1)) != 0) {
+        fprintf(stderr, "invalid page_bytes=%u: %s\n", f.page_bytes, path);
+        free(buf);
+        exit(1);
     }
-    f.entries = (PteEntry *)malloc(sizeof(PteEntry) * f.num_entries);
+    if (f.hidden_size == 0 || f.intermediate_size == 0) {
+        fprintf(stderr, "invalid dims in header: %s\n", path);
+        free(buf);
+        exit(1);
+    }
+    if (fsz != 32 + (size_t)f.num_entries * 8) {
+        fprintf(stderr, "bad pte length: %s\n", path);
+        free(buf);
+        exit(1);
+    }
+    if (f.num_entries == 0) {
+        f.entries = NULL;
+    } else {
+        f.entries = (PteEntry *)malloc(sizeof(PteEntry) * f.num_entries);
+        if (!f.entries) { fprintf(stderr, "oom pte entries\n"); free(buf); exit(1); }
+    }
     for (uint32_t i = 0; i < f.num_entries; ++i) {
         const uint8_t *e = buf + 32 + i * 8;
         f.entries[i].layer_slot = rd_u16(e);
@@ -170,6 +221,14 @@ static PteFile load_pte(const char *path) {
         f.entries[i].flags = e[3];
         f.entries[i].page_a = rd_u16(e + 4);
         f.entries[i].page_b = rd_u16(e + 6);
+        if (f.entries[i].flags != 0 || f.entries[i].tensor_kind > 1 || f.entries[i].page_a == f.entries[i].page_b) {
+            fprintf(stderr, "invalid pte entry %u (kind=%u flags=%u pa=%u pb=%u): %s\n",
+                    i, (unsigned)f.entries[i].tensor_kind, (unsigned)f.entries[i].flags,
+                    (unsigned)f.entries[i].page_a, (unsigned)f.entries[i].page_b, path);
+            free(f.entries);
+            free(buf);
+            exit(1);
+        }
     }
     free(buf);
     return f;
@@ -182,31 +241,41 @@ static double now_ms(void) {
 }
 
 static int apply_swaps_mmap(uint8_t *base, int fd, size_t n_pages, uint32_t page_bytes, const PteFile *pf, uint16_t layer_slot, uint8_t tensor_kind) {
-    int remaps = 0;
+    size_t *v2p = (size_t *)malloc(n_pages * sizeof(size_t));
+    if (!v2p) { fprintf(stderr, "oom v2p\n"); exit(1); }
+    for (size_t p = 0; p < n_pages; ++p) v2p[p] = p;
     for (uint32_t i = 0; i < pf->num_entries; ++i) {
         const PteEntry *e = &pf->entries[i];
         if (e->layer_slot != layer_slot || e->tensor_kind != tensor_kind) continue;
-        if (e->page_a >= n_pages || e->page_b >= n_pages) { fprintf(stderr, "swap OOB\n"); exit(1); }
-        off_t off_a = (off_t)e->page_a * (off_t)page_bytes;
-        off_t off_b = (off_t)e->page_b * (off_t)page_bytes;
-        if (mmap(base + off_a, page_bytes, PROT_READ, MAP_FIXED | MAP_SHARED, fd, off_b) == MAP_FAILED) {
-            perror("mmap swap A"); exit(1);
-        }
-        if (mmap(base + off_b, page_bytes, PROT_READ, MAP_FIXED | MAP_SHARED, fd, off_a) == MAP_FAILED) {
-            perror("mmap swap B"); exit(1);
-        }
-        remaps += 2;
+        if (e->page_a >= n_pages || e->page_b >= n_pages) { fprintf(stderr, "swap OOB\n"); free(v2p); exit(1); }
+        size_t tmp = v2p[e->page_a];
+        v2p[e->page_a] = v2p[e->page_b];
+        v2p[e->page_b] = tmp;
     }
+    int remaps = 0;
+    for (size_t p = 0; p < n_pages; ++p) {
+        if (v2p[p] == p) continue;
+        off_t dst_off = (off_t)p * (off_t)page_bytes;
+        off_t src_off = (off_t)v2p[p] * (off_t)page_bytes;
+        if (mmap(base + dst_off, page_bytes, PROT_READ, MAP_FIXED | MAP_SHARED, fd, src_off) == MAP_FAILED) {
+            perror("mmap swap");
+            free(v2p);
+            exit(1);
+        }
+        remaps += 1;
+    }
+    free(v2p);
     return remaps;
 }
 
 static void apply_swaps_memcpy(uint8_t *dst, const uint8_t *src, size_t total_bytes, size_t n_pages, uint32_t page_bytes, const PteFile *pf, uint16_t layer_slot, uint8_t tensor_kind) {
     memcpy(dst, src, total_bytes);
     uint8_t *tmp = (uint8_t *)malloc(page_bytes);
+    if (!tmp) { fprintf(stderr, "oom copy tmp\n"); exit(1); }
     for (uint32_t i = 0; i < pf->num_entries; ++i) {
         const PteEntry *e = &pf->entries[i];
         if (e->layer_slot != layer_slot || e->tensor_kind != tensor_kind) continue;
-        if (e->page_a >= n_pages || e->page_b >= n_pages) { fprintf(stderr, "copy OOB\n"); exit(1); }
+        if (e->page_a >= n_pages || e->page_b >= n_pages) { fprintf(stderr, "copy OOB\n"); free(tmp); exit(1); }
         size_t sa = (size_t)e->page_a * page_bytes;
         size_t sb = (size_t)e->page_b * page_bytes;
         memcpy(tmp, dst + sa, page_bytes);
@@ -261,6 +330,7 @@ static int write_synthetic_backing(const char *path, size_t rows, size_t cols) {
     if (fd < 0) { perror("open syn"); return -1; }
     size_t total = rows * cols * 2;
     uint8_t *buf = (uint8_t *)malloc(total);
+    if (!buf) { fprintf(stderr, "oom syn backing\n"); close(fd); return -1; }
     uint64_t state = 0x123456789abcdef0ULL;
     for (size_t i = 0; i < total; ++i) {
         state = state * 6364136223846793005ULL + 1442695040888963407ULL;
@@ -280,6 +350,7 @@ static int write_synthetic_backing(const char *path, size_t rows, size_t cols) {
 static uint8_t *make_synthetic_pte(const char *path, uint32_t page_bytes, size_t n_pages, uint32_t swaps) {
     size_t sz = 32 + (size_t)swaps * 8;
     uint8_t *buf = (uint8_t *)calloc(1, sz);
+    if (!buf) { fprintf(stderr, "oom syn pte\n"); exit(1); }
     memcpy(buf, "PTEADPT1", 8);
     uint32_t ver = 1, mode = 1, h = 4096, inter = 12288;
     memcpy(buf + 8, &ver, 4);
@@ -355,14 +426,20 @@ int main(int argc, char **argv) {
     int fd = open(file_path, O_RDONLY);
     if (fd < 0) { perror("open backing"); return 1; }
     struct stat st;
-    fstat(fd, &st);
+    if (fstat(fd, &st) != 0) { perror("fstat backing"); close(fd); return 1; }
+    if (st.st_size <= 0 || os_page <= 0 || ((size_t)st.st_size % (size_t)os_page) != 0) {
+        fprintf(stderr, "ERROR: backing size %lld must be positive multiple of OS page size %ld\n",
+                (long long)st.st_size, os_page);
+        close(fd);
+        return 3;
+    }
     size_t total = (size_t)st.st_size;
     size_t n_pages = total / (size_t)os_page;
 
     uint8_t *map_base = (uint8_t *)mmap(NULL, total, PROT_READ, MAP_SHARED, fd, 0);
     uint8_t *map_a    = (uint8_t *)mmap(NULL, total, PROT_READ, MAP_SHARED, fd, 0);
     uint8_t *map_b    = (uint8_t *)mmap(NULL, total, PROT_READ, MAP_SHARED, fd, 0);
-    if (map_base == MAP_FAILED || map_a == MAP_FAILED || map_b == MAP_FAILED) { perror("mmap init"); return 1; }
+    if (map_base == MAP_FAILED || map_a == MAP_FAILED || map_b == MAP_FAILED) { perror("mmap init"); close(fd); return 1; }
 
     double t0 = now_ms();
     int remaps_a = apply_swaps_mmap(map_a, fd, n_pages, (uint32_t)os_page, &pte_a, layer_slot, tensor_kind);
@@ -374,6 +451,7 @@ int main(int argc, char **argv) {
 
     /* Live in-place hot-switch A -> B -> Base */
     uint8_t *map_sw = (uint8_t *)mmap(NULL, total, PROT_READ, MAP_SHARED, fd, 0);
+    if (map_sw == MAP_FAILED) { perror("mmap map_sw"); return 1; }
     apply_swaps_mmap(map_sw, fd, n_pages, (uint32_t)os_page, &pte_a, layer_slot, tensor_kind);
     t0 = now_ms();
     if (mmap(map_sw, total, PROT_READ, MAP_FIXED | MAP_SHARED, fd, 0) == MAP_FAILED) { perror("restore"); return 1; }
@@ -383,6 +461,7 @@ int main(int argc, char **argv) {
     /* Exact bitwise parity vs explicit memcpy */
     uint8_t *copy_a = (uint8_t *)malloc(total);
     uint8_t *copy_b = (uint8_t *)malloc(total);
+    if (!copy_a || !copy_b) { fprintf(stderr, "oom copy buffers\n"); return 1; }
     apply_swaps_memcpy(copy_a, map_base, total, n_pages, (uint32_t)os_page, &pte_a, layer_slot, tensor_kind);
     apply_swaps_memcpy(copy_b, map_base, total, n_pages, (uint32_t)os_page, &pte_b, layer_slot, tensor_kind);
     size_t mism_a = 0, mism_b = 0;
@@ -405,6 +484,7 @@ int main(int argc, char **argv) {
     size_t b_rows = rows < 512 ? rows : 512;
     float *x = (float *)malloc(cols * sizeof(float));
     float *y = (float *)malloc(b_rows * sizeof(float));
+    if (!x || !y) { fprintf(stderr, "oom gemv\n"); return 1; }
     for (size_t c = 0; c < cols; ++c) x[c] = (float)(c % 17) * 0.01f - 0.08f;
     double gemv_base = bench_gemv_ms((const uint16_t *)map_base, x, y, b_rows, cols, 3);
     double gemv_mmu_a = bench_gemv_ms((const uint16_t *)map_a, x, y, b_rows, cols, 3);

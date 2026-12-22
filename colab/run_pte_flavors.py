@@ -84,7 +84,7 @@ def _encode_chat_pair(
     max_target_tokens: int = 480,
 ) -> Tuple[torch.Tensor, torch.Tensor]:
     p_txt = render_chat_prompt(tok, user_prompt, None, system_prompt=system_prompt)
-    p_ids = tok.encode(p_txt, add_special_tokens=False)[-max_prompt_tokens:]
+    p_ids = tok.encode(p_txt, add_special_tokens=False)[:max_prompt_tokens]
     t_ids = tok.encode(target_json, add_special_tokens=False)[:max_target_tokens]
     eos_id = tok.eos_token_id
     if eos_id is not None:
@@ -508,6 +508,10 @@ def main(argv: List[str] | None = None) -> int:
     ap.add_argument("--sql-steps", type=int, default=150)
     ap.add_argument("--vmm-steps", type=int, default=120)
     ap.add_argument("--grad-accum", type=int, default=4)
+    ap.add_argument("--seeds", type=str, default="42", help="Comma-separated random seeds (default: 42)")
+    ap.add_argument("--lora-lr", type=float, default=2e-4, help="LoRA learning rate (default: 2e-4)")
+    ap.add_argument("--lora-kl-weight", type=float, default=0.0, help="LoRA KL weight placeholder for parity sweeps (default: 0.0)")
+    ap.add_argument("--lora-kinds", type=str, default="gate_proj", help="Comma-separated LoRA projections (default: gate_proj)")
     ap.add_argument("--dry-run-cpu", action="store_true")
     ap.add_argument("--output", type=Path, default=None)
     args = ap.parse_args(argv)
@@ -680,8 +684,20 @@ def main(argv: List[str] | None = None) -> int:
             extra_s = {"train_seconds": round(ts, 2), "adapter_kib": meta_s["kib"], "num_entries": len(ks), "raw_active_edits": ra, "pte_sha256": meta_s["sha256"]}
         s_nll = _eval_task_nll(model, tok, sql_eval, SQL_SYSTEM_PROMPT, device, 384, 160)
         s_preds = _generate_batch(model, tok, sql_eval, SQL_SYSTEM_PROMPT, device, batch_size=8, max_new_tokens=140, max_prompt_tokens=384)
+        sql_pred_path = results_dir / f"preds_sql_{s_arm}.jsonl"
+        sql_rows = [
+            {
+                "table": r.get("table"),
+                "template": r.get("template"),
+                "prompt": r["user_prompt"],
+                "target_json": r["target_json"],
+                "prediction": p,
+            }
+            for r, p in zip(sql_eval, s_preds)
+        ]
+        sql_pred_path.write_text("\n".join(json.dumps(x) for x in sql_rows) + "\n", encoding="utf-8")
         s_sc = score_sql_json_predictions(s_preds, sql_eval)
-        sql_results.append({"arm": s_arm, "test_nll": round(s_nll, 5), **s_sc, **extra_s})
+        sql_results.append({"arm": s_arm, "test_nll": round(s_nll, 5), "preds_file": sql_pred_path.name, **s_sc, **extra_s})
         print(f"[pte_flavors] {s_arm}: nll={s_nll:.4f} JSON={s_sc['json_validity_rate']:.1%} schema={s_sc['schema_ok_rate']:.1%} exact={s_sc['exact_match_rate']:.1%} adapter={extra_s['adapter_kib']} KiB", flush=True)
         _restore_orig_linears(model, orig_snap)
         _assert_immutable(s_arm)

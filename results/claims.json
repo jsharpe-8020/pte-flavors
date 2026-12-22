@@ -1,0 +1,110 @@
+{
+  "repo": "pte-flavors",
+  "generated_from": [
+    "results/pte_flavors_a100_receipts.json",
+    "results/macos_16k_mmu_proof.json"
+  ],
+  "run_log": "logs/pte_flavors_run_log.txt",
+  "claims": [
+    {
+      "id": "weights_sha256",
+      "label": "Sample layer12:gate_proj SHA-256 unchanged",
+      "value": "d39ccadb07836d63a0b55040f37d194fad8b41aba4a07bf467fcd1e6341b8c35",
+      "receipt_file": "results/pte_flavors_a100_receipts.json",
+      "receipt_path": "sample_layer12_gate_sha256",
+      "scope": "Qwen/Qwen3-8B@b968826d9c46 layer12:gate_proj BF16 bytes",
+      "limitation": "Zero-byte modification asserted by _assert_immutable after every arm; Linux C proof hashed real layer12 bytes, macOS C proof hashed a synthetic 96 MiB buffer.",
+      "verified_date": "2026-12-21"
+    },
+    {
+      "id": "cms_base_json_f1",
+      "label": "Base Qwen3-8B CMS cleaned_32_strict",
+      "value": "JSON 100.00%, pass@1 0.00%, Clause F1 35.50%, row CI95 [32.07%, 41.28%]",
+      "receipt_file": "results/pte_flavors_a100_receipts.json",
+      "receipt_path": "cms_arms[arm0_base].cleaned_32_strict",
+      "scope": "n=32 cleaned CMS Medicare LCD rules, single seed 42",
+      "limitation": "Base is already 100.00% strict JSON; gold rows contain 0 ICD-10 additions/removals and 30/32 cleaned rows are admin_only.",
+      "verified_date": "2026-12-21"
+    },
+    {
+      "id": "cms_lora_r8",
+      "label": "LoRA r8 baseline (gate_proj)",
+      "value": "2048.00 KiB, NLL 0.77344, JSON 96.88%, pass@1 43.75%, Clause F1 42.66%, row CI95 [37.46%, 52.66%]",
+      "receipt_file": "results/pte_flavors_a100_receipts.json",
+      "receipt_path": "cms_arms[arm2_lora_r8]",
+      "scope": "180 steps, lr=2e-4, no KL, gate_proj only, seed 42",
+      "limitation": "Single hyperparameter setting (not jointly tuned with PTE); LoRA leads NLL and strict pass@1.",
+      "verified_date": "2026-12-21"
+    },
+    {
+      "id": "cms_pte_4k_gate",
+      "label": "Linux 4 KiB PTE (gate_proj)",
+      "value": "32.00 KiB, 95.36% of LoRA NLL gain, JSON 100.00%, pass@1 28.12%, Clause F1 45.81%, row CI95 [43.55%, 53.97%]",
+      "receipt_file": "results/pte_flavors_a100_receipts.json",
+      "receipt_path": "cms_arms[arm3_pte_4k_gate]",
+      "scope": "PyTorch PTELinear surrogate on A100, n=32 CMS rules, seed 42",
+      "limitation": "64x smaller refers to deployed BF16 adapter bytes only (FP32 training state is ~11.65 MiB logits vs ~4 MiB LoRA). Clause F1 CI95 overlaps LoRA; 100.00% JSON matches base.",
+      "verified_date": "2026-12-21"
+    },
+    {
+      "id": "cms_pte_4k_gate_up",
+      "label": "Linux 4 KiB PTE (gate_proj+up_proj)",
+      "value": "63.97 KiB, JSON 100.00%, pass@1 31.25%, Clause F1 47.83%, row CI95 [43.63%, 55.69%], Gen PPL -4.02%",
+      "receipt_file": "results/pte_flavors_a100_receipts.json",
+      "receipt_path": "cms_arms[arm4_pte_4k_gate_up]",
+      "scope": "PyTorch PTELinear surrogate on A100, n=32 CMS rules, seed 42",
+      "limitation": "Single-seed point estimate with overlapping 95% row CI vs LoRA; LoRA still leads NLL and strict pass@1.",
+      "verified_date": "2026-12-21"
+    },
+    {
+      "id": "cms_pte_16k_apple",
+      "label": "Apple Silicon 16 KiB PTE (gate_proj)",
+      "value": "12.02 KiB, 95.39% of LoRA NLL gain, JSON 96.88%, pass@1 34.38%, Clause F1 39.10%, row CI95 [35.01%, 48.48%]",
+      "receipt_file": "results/pte_flavors_a100_receipts.json",
+      "receipt_path": "cms_arms[arm5_pte_16k_apple_silicon]",
+      "scope": "PyTorch PTELinear surrogate on A100, 2 rows/page, seed 42",
+      "limitation": "170x smaller refers to deployed BF16 adapter bytes. Clause F1 (39.10%) and JSON (96.88%) are below base/LoRA.",
+      "verified_date": "2026-12-21"
+    },
+    {
+      "id": "cms_pte_2mb_cliff",
+      "label": "NVIDIA CUDA VMM 2 MiB cliff",
+      "value": "2097152 B (512x coarser than 4 KiB), 0.22 KiB, pass@1 0.00%, neg flips 9.38%, Gen PPL +17.30%",
+      "receipt_file": "results/pte_flavors_a100_receipts.json",
+      "receipt_path": "cuda_vmm_probe / cms_arms[arm6_pte_2mb_cuda_vmm]",
+      "scope": "NVIDIA A100-SXM4-40GB cuMemGetAllocationGranularity + 256 rows/granule PTE run",
+      "limitation": "Only 48 granules per gate_proj; collapses pass@1 to 0.00% and degrades general PPL.",
+      "verified_date": "2026-12-21"
+    },
+    {
+      "id": "sql_format_lock",
+      "label": "Flavor B SQL-in-JSON format/template-lock diagnostic",
+      "value": "sql_base 0.0% (NLL 0.31110) -> sql_pte_4k 100.0% (NLL 0.00001, 10.383 KiB)",
+      "receipt_file": "results/pte_flavors_a100_receipts.json",
+      "receipt_path": "sql_flavor_b",
+      "scope": "n=32 queries across 4 unseen table schemas and 3 fixed SQL templates",
+      "limitation": "Format/template-lock diagnostic, NOT open-ended Text-to-SQL reasoning: scorer parses line 1 only (json.loads(first_line)), prompts restate every field, and raw sql_base outputs were not saved in the v1 run.",
+      "verified_date": "2026-12-21"
+    },
+    {
+      "id": "linux_4k_mmap_proof",
+      "label": "Linux 4 KiB live C mmap proof (1 of 8 layers)",
+      "value": "hot_switch_ms=3.081, attach_a_ms=5.054, remaps_a=1244, mismatches=0/0",
+      "receipt_file": "results/pte_flavors_a100_receipts.json",
+      "receipt_path": "linux_4k_mmu_proof",
+      "scope": "1 of 8 layers (layer_slot=0, 96 MiB), real Qwen3-8B layer12:gate_proj + both real .pte adapters, 512/12,288 GEMV rows",
+      "limitation": "Not wired into full 8-layer model serving; A100 quality metrics used PyTorch PTELinear surrogate.",
+      "verified_date": "2026-12-21"
+    },
+    {
+      "id": "macos_16k_mmap_proof",
+      "label": "macOS 16 KiB live C mmap proof (1 of 8 layers)",
+      "value": "hot_switch_ms=0.412, attach_a_ms=0.400, remaps_a=384, mismatches=0/0",
+      "receipt_file": "results/macos_16k_mmu_proof.json",
+      "receipt_path": "hot_switch_ms",
+      "scope": "1 of 8 layers (layer_slot=0, 96 MiB), real 16 KiB Medicare adapter, 512/12,288 GEMV rows",
+      "limitation": "Uses synthetic 96 MiB 0444 backing matrix and synthetic 16 KiB second flavor; not wired into full 8-layer serving. Synthetic README command uses 256x4096 (2 MiB) and does not reproduce 0.412 ms.",
+      "verified_date": "2026-12-21"
+    }
+  ]
+}

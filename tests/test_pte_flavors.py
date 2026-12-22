@@ -150,5 +150,149 @@ class TestPTEFlavors(unittest.TestCase):
                 self.assertFalse(abs_target.exists(), f"Absolute path wrote {abs_target}")
 
 
+    def test_validation_guards_and_negative_budget(self) -> None:
+        # PTELinear requires bfloat16 and positive power-of-two page_bytes
+        fp32_lin = nn.Linear(64, 8, bias=False)
+        with self.assertRaises(ValueError):
+            PTELinear(fp32_lin, layer_idx=0, page_bytes=64, group_size=4)
+        bf16_lin = nn.Linear(64, 8, bias=False).to(dtype=torch.bfloat16)
+        with self.assertRaises(ValueError):
+            PTELinear(bf16_lin, layer_idx=0, page_bytes=0, group_size=4)
+        with self.assertRaises(ValueError):
+            PTELinear(bf16_lin, layer_idx=0, page_bytes=96, group_size=4)
+
+        # Negative budget must raise ValueError instead of slicing from end
+        pte = PTELinear(bf16_lin, layer_idx=0, page_bytes=64, group_size=4)
+        with self.assertRaises(ValueError):
+            prune_to_budget({"0:gate_proj": pte}, budget=-1)
+        with self.assertRaises(ValueError):
+            run_random_pte_control({"0:gate_proj": pte}, budget=-1)
+
+        # Duplicate group edit and self-swap must raise ValueError
+        pa, pb = int(pte.idx_l[0, 0].item()) * 2, int(pte.idx_l[0, 1].item()) * 2
+        dup_edits = [
+            (1.0, "0:gate_proj", 0, 0, 0, 0, pa, pb),
+            (0.9, "0:gate_proj", 0, 0, 0, 0, pa, pb),
+        ]
+        with self.assertRaises(ValueError):
+            pte.apply_pruned_edits(dup_edits)
+        with self.assertRaises(ValueError):
+            pte.apply_pruned_edits([(1.0, "0:gate_proj", 0, 0, 0, 0, pa, pa)])
+        with self.assertRaises(ValueError):
+            pte.apply_pruned_edits([(1.0, "0:gate_proj", 0, 0, 0, 0, pa + 1, pb)])
+
+        # apply_pte_to_raw_bytes rejects page_bytes=0, non-multiple lengths, and self-swaps
+        with self.assertRaises(ValueError):
+            apply_pte_to_raw_bytes(b"\x00" * 64, [], page_bytes=0)
+        with self.assertRaises(ValueError):
+            apply_pte_to_raw_bytes(b"\x00" * 65, [], page_bytes=64)
+        with self.assertRaises(ValueError):
+            apply_pte_to_raw_bytes(b"\x00" * 128, [(0, 0, 1, 1)], page_bytes=64)
+
+        # load_pte_file rejects malformed headers and entries
+        import struct
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            def _write(name: str, hdr: tuple, entries: list[tuple] = []) -> Path:
+                p = td_path / name
+                raw = struct.pack("<8sIIIIII", *hdr)
+                for e in entries:
+                    raw += struct.pack("<HBBHH", *e)
+                p.write_bytes(raw)
+                return p
+
+            bad_cases = [
+                ("bad_ver.pte", (b"PTEADPT1", 2, 1, 4096, 0, 4096, 12288), []),
+                ("bad_mode.pte", (b"PTEADPT1", 1, 2, 4096, 0, 4096, 12288), []),
+                ("zero_pb.pte", (b"PTEADPT1", 1, 1, 0, 0, 4096, 12288), []),
+                ("bad_flag.pte", (b"PTEADPT1", 1, 1, 4096, 1, 4096, 12288), [(0, 0, 1, 0, 1)]),
+                ("bad_kind.pte", (b"PTEADPT1", 1, 1, 4096, 1, 4096, 12288), [(0, 99, 0, 0, 1)]),
+                ("self_swap.pte", (b"PTEADPT1", 1, 1, 4096, 1, 4096, 12288), [(0, 0, 0, 3, 3)]),
+            ]
+            for name, hdr, entries in bad_cases:
+                with self.assertRaises(ValueError, msg=f"Should reject {name}"):
+                    load_pte_file(_write(name, hdr, entries))
+
+    def test_c_mmu_proof_strict_compile_and_overlapping_swaps(self) -> None:
+        import os
+        import struct
+        c_src = ROOT / "csrc" / "pte_mmu_proof.c"
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            exe = td_path / "pte_mmu_proof"
+            subprocess.run(
+                ["cc", "-O3", "-Wall", "-Wextra", "-Wconversion", "-Werror", str(c_src), "-o", str(exe), "-lm"],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            # 1. Synthetic run passes with 0 mismatches and unchanged SHA-256
+            syn = subprocess.run([str(exe), "--synthetic", "256", "4096"], check=True, capture_output=True, text=True)
+            syn_data = json.loads(syn.stdout)
+            self.assertEqual(syn_data["bitwise_mismatches_a"], 0)
+            self.assertEqual(syn_data["bitwise_mismatches_b"], 0)
+            self.assertTrue(syn_data["sha256_unchanged"])
+
+            # 2. Overlapping swaps (0,1) then (1,2) match memcpy bit-for-bit
+            os_page = os.sysconf("SC_PAGE_SIZE")
+            cols = 4096
+            row_bytes = cols * 2
+            rows = max(4 * (os_page // row_bytes) if os_page >= row_bytes else 4, 8)
+            total = rows * row_bytes
+            if total % os_page != 0:
+                rows = ((total // os_page) + 1) * os_page // row_bytes
+                total = rows * row_bytes
+            backing = td_path / "backing.bin"
+            # Distinct byte pattern per page so any permutation error shows up immediately
+            n_pages = total // os_page
+            data = bytearray()
+            for p in range(n_pages):
+                data.extend(bytes([(p * 37 + 13) % 256]) * os_page)
+            backing.write_bytes(bytes(data))
+
+            def _write_pte(path: Path, swaps: list[tuple[int, int]]) -> None:
+                raw = struct.pack("<8sIIIIII", b"PTEADPT1", 1, 1, os_page, len(swaps), cols, rows)
+                for pa, pb in swaps:
+                    raw += struct.pack("<HBBHH", 0, 0, 0, pa, pb)
+                path.write_bytes(raw)
+
+            pte_ov = td_path / "overlap.pte"
+            pte_id = td_path / "identity.pte"
+            _write_pte(pte_ov, [(0, 1), (1, 2)])
+            _write_pte(pte_id, [])
+            ov = subprocess.run(
+                [str(exe), "--file", str(backing), str(pte_ov), str(pte_id), str(rows), str(cols), "0"],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            ov_data = json.loads(ov.stdout)
+            self.assertEqual(ov_data["bitwise_mismatches_a"], 0)
+            self.assertEqual(ov_data["bitwise_mismatches_b"], 0)
+            self.assertTrue(ov_data["sha256_unchanged"])
+
+            # 3. Malformed .pte files (bad version / flags) are rejected
+            bad_ver = td_path / "bad_ver.pte"
+            bad_ver.write_bytes(struct.pack("<8sIIIIII", b"PTEADPT1", 2, 1, os_page, 0, cols, rows))
+            r_ver = subprocess.run(
+                [str(exe), "--file", str(backing), str(bad_ver), str(pte_id), str(rows), str(cols), "0"],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(r_ver.returncode, 0)
+
+            bad_flag = td_path / "bad_flag.pte"
+            bad_flag.write_bytes(
+                struct.pack("<8sIIIIII", b"PTEADPT1", 1, 1, os_page, 1, cols, rows)
+                + struct.pack("<HBBHH", 0, 0, 1, 0, 1)
+            )
+            r_flag = subprocess.run(
+                [str(exe), "--file", str(backing), str(bad_flag), str(pte_id), str(rows), str(cols), "0"],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(r_flag.returncode, 0)
+
+
 if __name__ == "__main__":
     unittest.main()

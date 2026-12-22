@@ -106,14 +106,19 @@ class PTELinear(nn.Module):
         super().__init__()
         if orig_linear.bias is not None:
             raise ValueError("PTELinear expects bias=None projection")
+        if orig_linear.weight.dtype != torch.bfloat16:
+            raise ValueError(f"PTELinear requires bfloat16 weights, got {orig_linear.weight.dtype}")
         if tensor_kind not in TENSOR_KIND_TO_ID:
             raise ValueError(f"Unsupported tensor_kind={tensor_kind}")
+        page_bytes_i = int(page_bytes)
+        if page_bytes_i <= 0 or (page_bytes_i & (page_bytes_i - 1)) != 0:
+            raise ValueError(f"page_bytes must be a positive power of two, got {page_bytes}")
 
         self.layer_idx = int(layer_idx)
         self.layer_slot = int(layer_slot)
         self.tensor_kind = tensor_kind
         self.tensor_kind_id = TENSOR_KIND_TO_ID[tensor_kind]
-        self.page_bytes = int(page_bytes)
+        self.page_bytes = page_bytes_i
         self.elems_per_page = self.page_bytes // BF16_BYTES
         self.group_size = int(group_size)
         self.out_features, self.in_features = orig_linear.weight.shape
@@ -266,15 +271,27 @@ class PTELinear(nn.Module):
     def apply_pruned_edits(self, kept_edits: Sequence[Tuple]) -> None:
         key = f"{self.layer_idx}:{self.tensor_kind}"
         dev = self.weight.device
+        seen_groups: set[Tuple[int, int]] = set()
         if self.layout == "two_pages_per_row":
             tl = torch.zeros((self.num_groups_per_half,), dtype=torch.long, device=dev)
             tr = torch.zeros((self.num_groups_per_half,), dtype=torch.long, device=dev)
             opt_lookup = {tuple(p): k for k, p in enumerate(self.swap_pairs, start=1)}
-            # Build reverse slot map for lookup
             for e in kept_edits:
                 _, e_key, _, _, half_id, g, page_a, page_b = e
                 if e_key != key:
                     continue
+                if half_id not in (0, 1):
+                    raise ValueError(f"Invalid half_id={half_id} for two_pages_per_row layout")
+                if page_a == page_b:
+                    raise ValueError(f"Self-swap not allowed: page_a == page_b == {page_a}")
+                if (page_a % 2) != half_id or (page_b % 2) != half_id:
+                    raise ValueError(
+                        f"Pages ({page_a}, {page_b}) do not match half_id={half_id} parity"
+                    )
+                gk = (int(half_id), int(g))
+                if gk in seen_groups:
+                    raise ValueError(f"Duplicate group edit for {key} half={half_id} group={g}")
+                seen_groups.add(gk)
                 stride, off = (2, 0) if half_id == 0 else (2, 1)
                 row_a, row_b = (page_a - off) // stride, (page_b - off) // stride
                 grp = (self.idx_l if half_id == 0 else self.idx_r)[g].tolist()
@@ -296,6 +313,12 @@ class PTELinear(nn.Module):
             _, e_key, _, _, _, g, page_a, page_b = e
             if e_key != key:
                 continue
+            if page_a == page_b:
+                raise ValueError(f"Self-swap not allowed: page_a == page_b == {page_a}")
+            gk = (0, int(g))
+            if gk in seen_groups:
+                raise ValueError(f"Duplicate group edit for {key} group={g}")
+            seen_groups.add(gk)
             grp = self.idx_p[g].tolist()
             u, v = grp.index(page_a), grp.index(page_b)
             if u > v:
@@ -340,6 +363,8 @@ def set_pte_hard(modules: Mapping[str, PTELinear], enabled: bool) -> None:
 
 
 def prune_to_budget(modules: Mapping[str, PTELinear], budget: int) -> List[Tuple]:
+    if int(budget) < 0:
+        raise ValueError(f"budget must be >= 0, got {budget}")
     all_edits: List[Tuple] = []
     for m in modules.values():
         all_edits.extend(m.extract_candidates())
@@ -352,6 +377,8 @@ def prune_to_budget(modules: Mapping[str, PTELinear], budget: int) -> List[Tuple
 
 def run_random_pte_control(modules: Mapping[str, PTELinear], budget: int, seed: int = 777) -> List[Tuple]:
     """Select random disjoint pairwise page swaps within groups up to `budget`."""
+    if int(budget) < 0:
+        raise ValueError(f"budget must be >= 0, got {budget}")
     rng = random.Random(seed)
     cands: List[Tuple] = []
     for key, m in sorted(modules.items()):
@@ -424,13 +451,24 @@ def load_pte_file(path: Path) -> Tuple[Dict[str, int], List[Tuple[int, int, int,
     )
     if magic != PTE_MAGIC or version != 1 or mode != 1:
         raise ValueError(f"Unsupported .pte header: magic={magic!r} version={version} mode={mode}")
+    if page_bytes <= 0 or (page_bytes & (page_bytes - 1)) != 0:
+        raise ValueError(f"page_bytes must be a positive power of two, got {page_bytes}")
+    if hidden_size <= 0 or intermediate_size <= 0:
+        raise ValueError(f"Invalid dimensions: hidden_size={hidden_size} intermediate_size={intermediate_size}")
     expected_len = HEADER_SIZE + num_entries * ENTRY_SIZE
     if len(raw) != expected_len:
         raise ValueError(f"Length mismatch: got {len(raw)}, expected {expected_len}")
+    valid_kinds = set(TENSOR_KIND_TO_ID.values())
     entries = []
     pos = HEADER_SIZE
-    for _ in range(num_entries):
-        layer_slot, tensor_kind_id, _flags, page_a, page_b = struct.unpack(ENTRY_FMT, raw[pos : pos + ENTRY_SIZE])
+    for idx in range(num_entries):
+        layer_slot, tensor_kind_id, flags, page_a, page_b = struct.unpack(ENTRY_FMT, raw[pos : pos + ENTRY_SIZE])
+        if flags != 0:
+            raise ValueError(f"Unsupported entry flags={flags} at index {idx}")
+        if tensor_kind_id not in valid_kinds:
+            raise ValueError(f"Unsupported tensor_kind_id={tensor_kind_id} at index {idx}")
+        if page_a == page_b:
+            raise ValueError(f"Self-swap entry page_a == page_b == {page_a} at index {idx}")
         entries.append((layer_slot, tensor_kind_id, page_a, page_b))
         pos += ENTRY_SIZE
     meta = {
@@ -452,11 +490,17 @@ def apply_pte_to_raw_bytes(
     tensor_kind_id: int = 0,
 ) -> bytes:
     """Apply `.pte` page swaps directly to raw tensor bytes for exact parity checks."""
+    if page_bytes <= 0:
+        raise ValueError(f"page_bytes must be > 0, got {page_bytes}")
+    if len(raw_bytes) % page_bytes != 0:
+        raise ValueError(f"raw_bytes length {len(raw_bytes)} is not a multiple of page_bytes {page_bytes}")
     buf = bytearray(raw_bytes)
     n_pages = len(buf) // page_bytes
     for ls, tk, pa, pb in entries:
         if ls != layer_slot or tk != tensor_kind_id:
             continue
+        if pa == pb:
+            raise ValueError(f"Self-swap not allowed: page_a == page_b == {pa}")
         if pa >= n_pages or pb >= n_pages:
             raise ValueError(f"Swap out of range: ({pa}, {pb}) for n_pages={n_pages}")
         sa, sb = pa * page_bytes, pb * page_bytes
