@@ -108,6 +108,12 @@ class TestPTEFlavors(unittest.TestCase):
         sc = score_sql_json_predictions([r["target_json"] for r in sql_ev], sql_ev)
         self.assertEqual(sc["exact_match_rate"], 1.0)
         self.assertEqual(sc["json_validity_rate"], 1.0)
+        # Multiline pretty-printed JSON must also parse as valid JSON + schema_ok
+        pretty = [json.dumps(json.loads(r["target_json"]), indent=2) for r in sql_ev]
+        sc_pretty = score_sql_json_predictions(pretty, sql_ev)
+        self.assertEqual(sc_pretty["json_validity_rate"], 1.0)
+        self.assertEqual(sc_pretty["schema_ok_rate"], 1.0)
+        self.assertEqual(sc_pretty["exact_match_rate"], 1.0)
 
     def test_dry_run_cpu_cli(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -292,6 +298,25 @@ class TestPTEFlavors(unittest.TestCase):
                 text=True,
             )
             self.assertNotEqual(r_flag.returncode, 0)
+
+            # 4. Multi-layer mode verifies 2 independent layers bit-for-bit with distinct swaps
+            pte_ml = td_path / "ml2.pte"
+            raw_ml = struct.pack("<8sIIIIII", b"PTEADPT1", 1, 1, os_page, 3, cols, rows)
+            raw_ml += struct.pack("<HBBHH", 0, 0, 0, 0, 1)
+            raw_ml += struct.pack("<HBBHH", 0, 0, 0, 1, 2)
+            raw_ml += struct.pack("<HBBHH", 1, 0, 0, 2, 3)
+            pte_ml.write_bytes(raw_ml)
+            ml = subprocess.run(
+                [str(exe), "--multi-layer", "2", str(pte_ml), str(rows), str(cols)],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            ml_data = json.loads(ml.stdout)
+            self.assertEqual(ml_data["n_layers"], 2)
+            self.assertEqual(ml_data["pte_entries_applied"], 3)
+            self.assertEqual(ml_data["total_bitwise_mismatches"], 0)
+            self.assertTrue(ml_data["sha256_unchanged"])
 
 
 if __name__ == "__main__":

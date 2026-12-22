@@ -132,26 +132,30 @@ def score_sql_json_predictions(preds: Sequence[str], targets: Sequence[Mapping[s
     exact_match = 0
     for pred_raw, tgt in zip(preds, targets):
         text = str(pred_raw or "").strip()
-        first = text.splitlines()[0].strip() if text else ""
+        obj = None
         try:
-            obj = json.loads(first)
-            if isinstance(obj, dict):
-                valid_json += 1
-            gt = json.loads(tgt["target_json"])
-            if (
-                isinstance(obj, dict)
-                and set(obj.keys()) == {"mode", "table", "sql", "read_only"}
-                and obj.get("mode") == "SQL"
-                and obj.get("read_only") is True
-                and obj.get("table") == gt.get("table")
-                and isinstance(obj.get("sql"), str)
-                and obj["sql"].strip().upper().startswith("SELECT ")
-            ):
-                schema_ok += 1
-            if isinstance(obj, dict) and obj == gt:
-                exact_match += 1
+            obj = json.loads(text)
         except Exception:
-            continue
+            first = text.splitlines()[0].strip() if text else ""
+            try:
+                obj = json.loads(first)
+            except Exception:
+                continue
+        if isinstance(obj, dict):
+            valid_json += 1
+        gt = json.loads(tgt["target_json"])
+        if (
+            isinstance(obj, dict)
+            and set(obj.keys()) == {"mode", "table", "sql", "read_only"}
+            and obj.get("mode") == "SQL"
+            and obj.get("read_only") is True
+            and obj.get("table") == gt.get("table")
+            and isinstance(obj.get("sql"), str)
+            and obj["sql"].strip().upper().startswith("SELECT ")
+        ):
+            schema_ok += 1
+        if isinstance(obj, dict) and obj == gt:
+            exact_match += 1
     return {
         "count": len(targets),
         "json_validity_rate": round(valid_json / n, 4),

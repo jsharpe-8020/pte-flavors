@@ -240,7 +240,7 @@ static double now_ms(void) {
     return (double)ts.tv_sec * 1000.0 + (double)ts.tv_nsec / 1e6;
 }
 
-static int apply_swaps_mmap(uint8_t *base, int fd, size_t n_pages, uint32_t page_bytes, const PteFile *pf, uint16_t layer_slot, uint8_t tensor_kind) {
+static int apply_swaps_mmap(uint8_t *base, int fd, off_t slot_off, size_t n_pages, uint32_t page_bytes, const PteFile *pf, uint16_t layer_slot, uint8_t tensor_kind) {
     size_t *v2p = (size_t *)malloc(n_pages * sizeof(size_t));
     if (!v2p) { fprintf(stderr, "oom v2p\n"); exit(1); }
     for (size_t p = 0; p < n_pages; ++p) v2p[p] = p;
@@ -256,7 +256,7 @@ static int apply_swaps_mmap(uint8_t *base, int fd, size_t n_pages, uint32_t page
     for (size_t p = 0; p < n_pages; ++p) {
         if (v2p[p] == p) continue;
         off_t dst_off = (off_t)p * (off_t)page_bytes;
-        off_t src_off = (off_t)v2p[p] * (off_t)page_bytes;
+        off_t src_off = slot_off + (off_t)v2p[p] * (off_t)page_bytes;
         if (mmap(base + dst_off, page_bytes, PROT_READ, MAP_FIXED | MAP_SHARED, fd, src_off) == MAP_FAILED) {
             perror("mmap swap");
             free(v2p);
@@ -375,8 +375,216 @@ static uint8_t *make_synthetic_pte(const char *path, uint32_t page_bytes, size_t
     return buf;
 }
 
+static int cmp_double(const void *a, const void *b) {
+    double da = *(const double *)a, db = *(const double *)b;
+    return (da > db) - (da < db);
+}
+
+static int run_multi_layer_proof(long os_page, size_t n_layers, const char *pte_a_path, size_t override_rows, size_t override_cols) {
+    if (n_layers == 0 || n_layers > 256) {
+        fprintf(stderr, "ERROR: n_layers must be in 1..256\n");
+        return 2;
+    }
+    PteFile pte_a = load_pte(pte_a_path);
+    if ((long)pte_a.page_bytes != os_page) {
+        fprintf(stderr, "ERROR: adapter page_bytes (%u) != OS page size (%ld)\n", pte_a.page_bytes, os_page);
+        free(pte_a.entries);
+        return 3;
+    }
+    size_t rows = override_rows > 0 ? override_rows : (size_t)pte_a.intermediate_size;
+    size_t cols = override_cols > 0 ? override_cols : (size_t)pte_a.hidden_size;
+    size_t layer_bytes = rows * cols * 2;
+    if (layer_bytes == 0 || os_page <= 0 || (layer_bytes % (size_t)os_page) != 0) {
+        fprintf(stderr, "ERROR: layer_bytes %zu must be positive multiple of OS page size %ld\n", layer_bytes, os_page);
+        free(pte_a.entries);
+        return 3;
+    }
+    size_t total_bytes = layer_bytes * n_layers;
+    size_t n_pages = layer_bytes / (size_t)os_page;
+
+    char ml_backing[128];
+    snprintf(ml_backing, sizeof(ml_backing), "/tmp/pte_ml_backing_%ld.bin", (long)getpid());
+    int wfd = open(ml_backing, O_RDWR | O_CREAT | O_TRUNC, 0644);
+    if (wfd < 0) { perror("open ml backing"); free(pte_a.entries); return 1; }
+    uint8_t *chunk = (uint8_t *)malloc(layer_bytes);
+    if (!chunk) { fprintf(stderr, "oom ml chunk\n"); close(wfd); unlink(ml_backing); free(pte_a.entries); return 1; }
+    uint64_t state = 0x123456789abcdef0ULL;
+    for (size_t l = 0; l < n_layers; ++l) {
+        for (size_t i = 0; i < layer_bytes; ++i) {
+            state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+            chunk[i] = (uint8_t)(state >> 56);
+        }
+        for (size_t i = 0; i < layer_bytes; i += 2) {
+            chunk[i + 1] = (uint8_t)(0x3c | (chunk[i + 1] & 0x80));
+        }
+        size_t off = 0;
+        while (off < layer_bytes) {
+            ssize_t w = write(wfd, chunk + off, layer_bytes - off);
+            if (w < 0) {
+                if (errno == EINTR) continue;
+                perror("write ml backing");
+                free(chunk); close(wfd); unlink(ml_backing); free(pte_a.entries); return 1;
+            }
+            off += (size_t)w;
+        }
+    }
+    free(chunk);
+    close(wfd);
+    chmod(ml_backing, 0444);
+
+    char sha_before[65], sha_after[65];
+    sha256_file_hex(ml_backing, sha_before);
+
+    int fd = open(ml_backing, O_RDONLY);
+    if (fd < 0) { perror("open ml backing ro"); unlink(ml_backing); free(pte_a.entries); return 1; }
+
+    uint8_t **map_base = (uint8_t **)calloc(n_layers, sizeof(uint8_t *));
+    uint8_t **map_a = (uint8_t **)calloc(n_layers, sizeof(uint8_t *));
+    int *remaps_per_layer = (int *)calloc(n_layers, sizeof(int));
+    size_t *mism_per_layer = (size_t *)calloc(n_layers, sizeof(size_t));
+    size_t *changed_per_layer = (size_t *)calloc(n_layers, sizeof(size_t));
+    if (!map_base || !map_a || !remaps_per_layer || !mism_per_layer || !changed_per_layer) {
+        fprintf(stderr, "oom ml arrays\n");
+        exit(1);
+    }
+
+    for (size_t l = 0; l < n_layers; ++l) {
+        off_t slot_off = (off_t)l * (off_t)layer_bytes;
+        map_base[l] = (uint8_t *)mmap(NULL, layer_bytes, PROT_READ, MAP_SHARED, fd, slot_off);
+        map_a[l] = (uint8_t *)mmap(NULL, layer_bytes, PROT_READ, MAP_SHARED, fd, slot_off);
+        if (map_base[l] == MAP_FAILED || map_a[l] == MAP_FAILED) {
+            perror("mmap ml init");
+            exit(1);
+        }
+    }
+
+    /* Warmup + initial apply for parity verification */
+    size_t total_remaps = 0;
+    size_t total_entries = 0;
+    double t_first = now_ms();
+    for (size_t l = 0; l < n_layers; ++l) {
+        off_t slot_off = (off_t)l * (off_t)layer_bytes;
+        int r = apply_swaps_mmap(map_a[l], fd, slot_off, n_pages, (uint32_t)os_page, &pte_a, (uint16_t)l, 0);
+        remaps_per_layer[l] = r;
+        total_remaps += (size_t)r;
+        for (uint32_t i = 0; i < pte_a.num_entries; ++i) {
+            if (pte_a.entries[i].layer_slot == (uint16_t)l && pte_a.entries[i].tensor_kind == 0) total_entries++;
+        }
+    }
+    double first_attach_ms = now_ms() - t_first;
+
+    /* Bitwise parity vs memcpy + changed row counts on every layer */
+    uint8_t *copy_buf = (uint8_t *)malloc(layer_bytes);
+    if (!copy_buf) { fprintf(stderr, "oom ml copy_buf\n"); exit(1); }
+    size_t row_bytes = cols * 2;
+    size_t total_mism = 0, total_changed_rows = 0;
+    for (size_t l = 0; l < n_layers; ++l) {
+        apply_swaps_memcpy(copy_buf, map_base[l], layer_bytes, n_pages, (uint32_t)os_page, &pte_a, (uint16_t)l, 0);
+        size_t mism = 0;
+        for (size_t i = 0; i < layer_bytes; ++i) {
+            if (map_a[l][i] != copy_buf[i]) mism++;
+        }
+        mism_per_layer[l] = mism;
+        total_mism += mism;
+        size_t chg = 0;
+        for (size_t r = 0; r < rows; ++r) {
+            if (memcmp(map_a[l] + r * row_bytes, map_base[l] + r * row_bytes, row_bytes) != 0) chg++;
+        }
+        changed_per_layer[l] = chg;
+        total_changed_rows += chg;
+    }
+    free(copy_buf);
+
+    /* Timed multi-layer hot-switch cycles (5 iterations: restore base + apply all n_layers) */
+    const int n_iters = 5;
+    double restore_ts[5], attach_ts[5], round_trip_ts[5];
+    for (int it = 0; it < n_iters; ++it) {
+        double t0 = now_ms();
+        for (size_t l = 0; l < n_layers; ++l) {
+            off_t slot_off = (off_t)l * (off_t)layer_bytes;
+            if (mmap(map_a[l], layer_bytes, PROT_READ, MAP_FIXED | MAP_SHARED, fd, slot_off) == MAP_FAILED) {
+                perror("ml restore");
+                exit(1);
+            }
+        }
+        double t1 = now_ms();
+        for (size_t l = 0; l < n_layers; ++l) {
+            off_t slot_off = (off_t)l * (off_t)layer_bytes;
+            (void)apply_swaps_mmap(map_a[l], fd, slot_off, n_pages, (uint32_t)os_page, &pte_a, (uint16_t)l, 0);
+        }
+        double t2 = now_ms();
+        restore_ts[it] = t1 - t0;
+        attach_ts[it] = t2 - t1;
+        round_trip_ts[it] = t2 - t0;
+    }
+    qsort(restore_ts, (size_t)n_iters, sizeof(double), cmp_double);
+    qsort(attach_ts, (size_t)n_iters, sizeof(double), cmp_double);
+    qsort(round_trip_ts, (size_t)n_iters, sizeof(double), cmp_double);
+
+    sha256_file_hex(ml_backing, sha_after);
+    int sha_ok = (strcmp(sha_before, sha_after) == 0);
+
+    printf("{\n");
+#ifdef __APPLE__
+    printf("  \"os\": \"darwin\",\n");
+#elif defined(__linux__)
+    printf("  \"os\": \"linux\",\n");
+#else
+    printf("  \"os\": \"posix\",\n");
+#endif
+    printf("  \"mode\": \"multi_layer\",\n");
+    printf("  \"os_page_bytes\": %ld,\n", os_page);
+    printf("  \"n_layers\": %zu,\n", n_layers);
+    printf("  \"rows_per_layer\": %zu,\n", rows);
+    printf("  \"cols_per_layer\": %zu,\n", cols);
+    printf("  \"layer_bytes\": %zu,\n", layer_bytes);
+    printf("  \"total_backing_bytes\": %zu,\n", total_bytes);
+    printf("  \"pages_per_layer\": %zu,\n", n_pages);
+    printf("  \"pte_file_entries_total\": %u,\n", pte_a.num_entries);
+    printf("  \"pte_entries_applied\": %zu,\n", total_entries);
+    printf("  \"total_remaps\": %zu,\n", total_remaps);
+    printf("  \"total_changed_rows\": %zu,\n", total_changed_rows);
+    printf("  \"total_bitwise_mismatches\": %zu,\n", total_mism);
+    printf("  \"first_attach_all_layers_ms\": %.3f,\n", first_attach_ms);
+    printf("  \"median_attach_all_layers_ms\": %.3f,\n", attach_ts[n_iters / 2]);
+    printf("  \"median_restore_all_layers_ms\": %.3f,\n", restore_ts[n_iters / 2]);
+    printf("  \"median_hot_switch_all_layers_ms\": %.3f,\n", round_trip_ts[n_iters / 2]);
+    printf("  \"remaps_per_layer\": [");
+    for (size_t l = 0; l < n_layers; ++l) printf("%s%d", l ? ", " : "", remaps_per_layer[l]);
+    printf("],\n");
+    printf("  \"changed_rows_per_layer\": [");
+    for (size_t l = 0; l < n_layers; ++l) printf("%s%zu", l ? ", " : "", changed_per_layer[l]);
+    printf("],\n");
+    printf("  \"bitwise_mismatches_per_layer\": [");
+    for (size_t l = 0; l < n_layers; ++l) printf("%s%zu", l ? ", " : "", mism_per_layer[l]);
+    printf("],\n");
+    printf("  \"sha256_before\": \"%s\",\n", sha_before);
+    printf("  \"sha256_after\": \"%s\",\n", sha_after);
+    printf("  \"sha256_unchanged\": %s,\n", sha_ok ? "true" : "false");
+    printf("  \"backing_note\": \"synthetic_0444_bf16_backing_all_real_adapter_entries\"\n");
+    printf("}\n");
+
+    for (size_t l = 0; l < n_layers; ++l) {
+        munmap(map_base[l], layer_bytes);
+        munmap(map_a[l], layer_bytes);
+    }
+    free(map_base); free(map_a);
+    free(remaps_per_layer); free(mism_per_layer); free(changed_per_layer);
+    free(pte_a.entries);
+    close(fd);
+    chmod(ml_backing, 0644);
+    unlink(ml_backing);
+    return (sha_ok && total_mism == 0) ? 0 : 4;
+}
+
 int main(int argc, char **argv) {
     long os_page = sysconf(_SC_PAGESIZE);
+    if (argc >= 4 && strcmp(argv[1], "--multi-layer") == 0) {
+        size_t n_layers = (size_t)strtoul(argv[2], NULL, 10);
+        size_t ov_rows = (argc >= 6) ? (size_t)strtoul(argv[4], NULL, 10) : 0;
+        size_t ov_cols = (argc >= 6) ? (size_t)strtoul(argv[5], NULL, 10) : 0;
+        return run_multi_layer_proof(os_page, n_layers, argv[3], ov_rows, ov_cols);
+    }
     int synthetic = 0;
     const char *file_path = NULL;
     const char *pte_a_path = NULL;
@@ -409,7 +617,7 @@ int main(int argc, char **argv) {
         if (argc >= 7) cols = (size_t)strtoul(argv[6], NULL, 10);
         if (argc >= 8) layer_slot = (uint16_t)strtoul(argv[7], NULL, 10);
     } else {
-        fprintf(stderr, "Usage: %s --synthetic <rows> <cols> | --file <backing.bin> <a.pte> <b.pte> [rows] [cols] [layer_slot]\n", argv[0]);
+        fprintf(stderr, "Usage: %s --synthetic <rows> <cols> | --file <backing.bin> <a.pte> <b.pte> [rows] [cols] [layer_slot] | --multi-layer <n_layers> <a.pte> [rows cols]\n", argv[0]);
         return 2;
     }
 
@@ -442,20 +650,20 @@ int main(int argc, char **argv) {
     if (map_base == MAP_FAILED || map_a == MAP_FAILED || map_b == MAP_FAILED) { perror("mmap init"); close(fd); return 1; }
 
     double t0 = now_ms();
-    int remaps_a = apply_swaps_mmap(map_a, fd, n_pages, (uint32_t)os_page, &pte_a, layer_slot, tensor_kind);
+    int remaps_a = apply_swaps_mmap(map_a, fd, 0, n_pages, (uint32_t)os_page, &pte_a, layer_slot, tensor_kind);
     double attach_a_ms = now_ms() - t0;
 
     t0 = now_ms();
-    int remaps_b = apply_swaps_mmap(map_b, fd, n_pages, (uint32_t)os_page, &pte_b, layer_slot, tensor_kind);
+    int remaps_b = apply_swaps_mmap(map_b, fd, 0, n_pages, (uint32_t)os_page, &pte_b, layer_slot, tensor_kind);
     double attach_b_ms = now_ms() - t0;
 
     /* Live in-place hot-switch A -> B -> Base */
     uint8_t *map_sw = (uint8_t *)mmap(NULL, total, PROT_READ, MAP_SHARED, fd, 0);
     if (map_sw == MAP_FAILED) { perror("mmap map_sw"); return 1; }
-    apply_swaps_mmap(map_sw, fd, n_pages, (uint32_t)os_page, &pte_a, layer_slot, tensor_kind);
+    apply_swaps_mmap(map_sw, fd, 0, n_pages, (uint32_t)os_page, &pte_a, layer_slot, tensor_kind);
     t0 = now_ms();
     if (mmap(map_sw, total, PROT_READ, MAP_FIXED | MAP_SHARED, fd, 0) == MAP_FAILED) { perror("restore"); return 1; }
-    apply_swaps_mmap(map_sw, fd, n_pages, (uint32_t)os_page, &pte_b, layer_slot, tensor_kind);
+    apply_swaps_mmap(map_sw, fd, 0, n_pages, (uint32_t)os_page, &pte_b, layer_slot, tensor_kind);
     double hot_switch_ms = now_ms() - t0;
 
     /* Exact bitwise parity vs explicit memcpy */

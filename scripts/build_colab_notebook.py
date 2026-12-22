@@ -25,8 +25,7 @@ def build_bundle_b64() -> str:
     return base64.b64encode(buf.getvalue()).decode("ascii")
 
 
-def main() -> int:
-    b64 = build_bundle_b64()
+def _make_nb(title: str, description: str, b64: str, runner_args: list[str], out_zip_name: str, log_name: str) -> dict:
     code = f'''import ast, base64, io, os, subprocess, sys, time, traceback, zipfile
 from pathlib import Path
 
@@ -35,8 +34,8 @@ WORK.mkdir(parents=True, exist_ok=True)
 REPO = WORK / "repo"
 RESULTS_DIR = WORK / "results"
 ADAPTERS_DIR = WORK / "adapters"
-LOG_PATH = Path("/content/pte_flavors_run.log")
-OUT_ZIP = Path("/content/pte_flavors_results.zip")
+LOG_PATH = Path("/content/{log_name}")
+OUT_ZIP = Path("/content/{out_zip_name}")
 
 if REPO.exists():
     import shutil
@@ -81,7 +80,7 @@ try:
         )
         run_env = {{"PYTHONPATH": str(REPO), "TOKENIZERS_PARALLELISM": "false"}}
         _stream_cmd(
-            [sys.executable, "-u", str(REPO / "colab" / "run_pte_flavors.py"), "--work-dir", str(WORK)],
+            [sys.executable, "-u", str(REPO / "colab" / "run_pte_flavors.py"), "--work-dir", str(WORK), *{runner_args!r}],
             log_fh,
             env=run_env,
             cwd=str(REPO),
@@ -97,6 +96,19 @@ try:
                     if item.is_file():
                         zf.write(item, arcname=str(item.relative_to(WORK)))
     print(f"[notebook] Saved {{OUT_ZIP}} ({{OUT_ZIP.stat().st_size:,}} bytes)", flush=True)
+    # Also emit compact base64 zip of preds_*.jsonl + verifier_*.json into cell stdout
+    # so downloading the executed .ipynb recovers every per-record prediction file cleanly.
+    preds_zip = Path("/content/pte_flavors_preds_only.zip")
+    with zipfile.ZipFile(preds_zip, "w", compression=zipfile.ZIP_DEFLATED) as zfp:
+        if RESULTS_DIR.exists():
+            for item in sorted(RESULTS_DIR.iterdir()):
+                if item.is_file() and (item.name.startswith("preds_") or item.name.startswith("verifier_")):
+                    zfp.write(item, arcname=item.name)
+    preds_b64 = base64.b64encode(preds_zip.read_bytes()).decode("ascii")
+    print(f"[notebook] preds_only_zip_bytes={{preds_zip.stat().st_size:,}} b64_len={{len(preds_b64):,}}", flush=True)
+    print("=== PTE_FLAVORS_V2_PREDS_B64_START ===", flush=True)
+    print(preds_b64, flush=True)
+    print("=== PTE_FLAVORS_V2_PREDS_B64_END ===", flush=True)
     try:
         from google.colab import files
         files.download(str(OUT_ZIP))
@@ -130,8 +142,8 @@ finally:
         print(f"[notebook] runtime.unassign() skipped: {{exc}}", flush=True)
 '''
     import ast
-    ast.parse(code, filename="pte_flavors_selfcontained.ipynb")
-    nb = {
+    ast.parse(code, filename=title)
+    return {
         "nbformat": 4,
         "nbformat_minor": 5,
         "metadata": {
@@ -143,12 +155,7 @@ finally:
             {
                 "cell_type": "markdown",
                 "metadata": {},
-                "source": [
-                    "# pte-flavors (Qwen3-8B Zero-Byte-Modified OS Page-Table Fine-Tuning)\n",
-                    "Self-contained zero-OAuth Colab A100 bundle. Evaluates 32 SHA-256 CMS Medicare rules, "
-                    "3-point hardware page-size curve (4 KiB / 16 KiB / 2 MiB), Flavor B SQL-in-JSON, "
-                    "live Linux 4-KiB `mmap` proof, and A100 CUDA VMM probe. Auto-unassigns on exit.\n",
-                ],
+                "source": [f"# {title}\n", f"{description}\n"],
             },
             {
                 "cell_type": "code",
@@ -159,10 +166,42 @@ finally:
             },
         ],
     }
+
+
+def main() -> int:
+    b64 = build_bundle_b64()
+    nb_v1 = _make_nb(
+        title="pte-flavors (Qwen3-8B Zero-Byte-Modified OS Page-Table Fine-Tuning)",
+        description=(
+            "Self-contained zero-OAuth Colab A100 bundle. Evaluates 32 SHA-256 CMS Medicare rules, "
+            "3-point hardware page-size curve (4 KiB / 16 KiB / 2 MiB), Flavor B SQL-in-JSON, "
+            "live Linux 4-KiB `mmap` proof, and A100 CUDA VMM probe. Auto-unassigns on exit."
+        ),
+        b64=b64,
+        runner_args=[],
+        out_zip_name="pte_flavors_results.zip",
+        log_name="pte_flavors_run.log",
+    )
     out = ROOT / "dist" / "pte_flavors_selfcontained.ipynb"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(nb, indent=2) + "\n", encoding="utf-8")
+    out.write_text(json.dumps(nb_v1, indent=2) + "\n", encoding="utf-8")
     print(f"Wrote {out} ({out.stat().st_size:,} bytes)")
+
+    nb_v2 = _make_nb(
+        title="pte-flavors v2 (Multi-Seed 42/43/44 + Matched LoRA Sweep + SQL Diagnosis)",
+        description=(
+            "Self-contained zero-OAuth Colab A100 bundle. Runs matched LoRA sweep (lr/KL/projections) on seed 42, "
+            "3 seeds (42, 43, 44) across v1 LoRA, best matched LoRA, PTE 4 KiB gate, PTE 4 KiB gate+up, and PTE 16 KiB gate, "
+            "saves per-record predictions + paired bootstrap 95% CIs, diagnoses SQL base 0% failures, and auto-unassigns."
+        ),
+        b64=b64,
+        runner_args=["--v2-multiseed", "--seeds", "42,43,44"],
+        out_zip_name="pte_flavors_v2_results.zip",
+        log_name="pte_flavors_v2_run.log",
+    )
+    out_v2 = ROOT / "dist" / "pte_flavors_v2_multiseed_selfcontained.ipynb"
+    out_v2.write_text(json.dumps(nb_v2, indent=2) + "\n", encoding="utf-8")
+    print(f"Wrote {out_v2} ({out_v2.stat().st_size:,} bytes)")
     return 0
 
 

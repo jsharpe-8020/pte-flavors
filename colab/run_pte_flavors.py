@@ -15,6 +15,8 @@ import gc
 import json
 import math
 import random
+import re
+import statistics
 import subprocess
 import sys
 import time
@@ -215,6 +217,103 @@ def _score_cms(arm_name: str, rows: Sequence[Mapping[str, str]], preds: Sequence
         "cleaned_32_strict": full["headline_cleaned_32_strict"],
         "frozen_36_strict": full["frozen_36_strict"],
         "frozen_36_fence_stripped": full["frozen_36_fence_stripped"],
+        "per_record_cleaned_32": full.get("per_record_cleaned_32", []),
+        "preds_file": pred_path.name,
+        "verifier_file": ver_path.name,
+    }
+
+
+def _diagnose_sql_failures(preds: Sequence[str], eval_rows: Sequence[Mapping[str, str]]) -> Dict[str, Any]:
+    counts: Dict[str, int] = {
+        "valid_json": 0,
+        "markdown_fence": 0,
+        "prose_outside_json": 0,
+        "parse_error": 0,
+        "wrong_keys": 0,
+        "exact_match": 0,
+    }
+    samples: List[Dict[str, Any]] = []
+    for idx, (pred, row) in enumerate(zip(preds, eval_rows)):
+        txt = (pred or "").strip()
+        target = json.loads(row["target_json"])
+        if idx < 3:
+            samples.append({"table": row.get("table"), "template": row.get("template"), "target": target, "raw_prediction": txt[:500]})
+        has_fence = "```" in txt
+        if has_fence:
+            counts["markdown_fence"] += 1
+        try:
+            obj = json.loads(txt)
+            counts["valid_json"] += 1
+            if not isinstance(obj, dict) or set(obj.keys()) != set(target.keys()):
+                counts["wrong_keys"] += 1
+            elif obj == target:
+                counts["exact_match"] += 1
+        except Exception:
+            if has_fence:
+                pass
+            elif "{" in txt and "}" in txt:
+                counts["prose_outside_json"] += 1
+            else:
+                counts["parse_error"] += 1
+    return {"counts": counts, "total": len(eval_rows), "raw_samples": samples}
+
+
+def _bootstrap_cms_delta(
+    recs_a: Sequence[Mapping[str, Any]],
+    recs_b: Sequence[Mapping[str, Any]],
+    metric: str,
+    n_boot: int = 5000,
+    seed: int = 42,
+) -> Dict[str, float]:
+    """Paired bootstrap 95% CI over 32 CMS rules for `metric` (arm_a - arm_b)."""
+    map_a = {r["lcd_id"]: r for r in recs_a}
+    map_b = {r["lcd_id"]: r for r in recs_b}
+    common = sorted(set(map_a) & set(map_b))
+    if not common:
+        return {"n": 0, "delta": 0.0, "ci95_low": 0.0, "ci95_high": 0.0}
+
+    def _val(rec: Mapping[str, Any]) -> float:
+        if metric == "clause_f1":
+            return 0.5 * (float(rec.get("clinical_criteria_f1", 0.0)) + float(rec.get("negated_exclusions_f1", 0.0)))
+        if metric == "format_valid":
+            return 1.0 if rec.get("format_valid") else 0.0
+        if metric == "total_reward":
+            return float(rec.get("total_reward", 0.0))
+        return float(rec.get(metric, 0.0))
+
+    diffs = torch.tensor([_val(map_a[lid]) - _val(map_b[lid]) for lid in common], dtype=torch.float32)
+    gen = torch.Generator(device="cpu").manual_seed(int(seed))
+    idx = torch.randint(0, len(common), (n_boot, len(common)), generator=gen)
+    boot = diffs[idx].mean(dim=1)
+    return {
+        "n": len(common),
+        "delta": round(float(diffs.mean().item()), 4),
+        "ci95_low": round(float(torch.quantile(boot, 0.025).item()), 4),
+        "ci95_high": round(float(torch.quantile(boot, 0.975).item()), 4),
+    }
+
+
+def _aggregate_cms_group(arm_runs: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
+    def _stat(vals: Sequence[float]) -> Dict[str, float]:
+        return {
+            "mean": round(statistics.mean(vals), 4),
+            "std": round(statistics.stdev(vals) if len(vals) > 1 else 0.0, 4),
+            "min": round(min(vals), 4),
+            "max": round(max(vals), 4),
+        }
+
+    return {
+        "arm_group": arm_runs[0]["arm_group"],
+        "n_seeds": len(arm_runs),
+        "seeds": [r["seed"] for r in arm_runs],
+        "adapter_kib": _stat([float(r["adapter_kib"]) for r in arm_runs]),
+        "cms_test_nll": _stat([float(r["cms_test_nll"]) for r in arm_runs]),
+        "general_ppl": _stat([float(r["general_ppl"]) for r in arm_runs]),
+        "json_validity_rate": _stat([float(r["cleaned_32_strict"]["json_validity_rate"]) for r in arm_runs]),
+        "pass_at_1_rate": _stat([float(r["cleaned_32_strict"]["pass_at_1_rate"]) for r in arm_runs]),
+        "clause_only_composite_f1": _stat([float(r["cleaned_32_strict"]["clause_only_composite_f1"]) for r in arm_runs]),
+        "negation_flip_rate": _stat([float(r["cleaned_32_strict"]["negation_flip_rate"]) for r in arm_runs]),
+        "mean_train_seconds": round(statistics.mean(float(r.get("train_seconds", 0.0)) for r in arm_runs), 2),
     }
 
 
@@ -383,15 +482,26 @@ def _train_lora(
     seed: int = 42,
     max_prompt_tokens: int = 1400,
     max_target_tokens: int = 480,
+    kinds: Sequence[str] = ("gate_proj",),
+    kl_weight: float = 0.0,
+    kl_every: int = 2,
 ) -> Tuple[float, int]:
     params: List[nn.Parameter] = []
+    lora_mods: List[LoRALinear] = []
     total_bytes = 0
     for l_i in layers:
         mlp = model.model.layers[l_i].mlp
-        lm = LoRALinear(mlp.gate_proj, rank=rank, alpha=rank * 2.0)
-        mlp.gate_proj = lm
-        params.extend([lm.lora_A, lm.lora_B])
-        total_bytes += lm.adapter_bytes_bf16()
+        for kind in kinds:
+            lm = LoRALinear(getattr(mlp, kind), rank=rank, alpha=rank * 2.0)
+            setattr(mlp, kind, lm)
+            lora_mods.append(lm)
+            params.extend([lm.lora_A, lm.lora_B])
+            total_bytes += lm.adapter_bytes_bf16()
+
+    calib_ids = [
+        torch.tensor([tok.encode(txt, add_special_tokens=False)[:128]], dtype=torch.long, device=device)
+        for txt in GENERAL_CALIB_PASSAGES
+    ] if kl_weight > 0.0 else []
 
     model.gradient_checkpointing_enable()
     model.enable_input_require_grads()
@@ -414,12 +524,37 @@ def _train_lora(
                 loss = out.loss / float(grad_accum)
                 loss.backward()
                 loss_acc += float(loss.item())
+
+            kl_val = 0.0
+            if kl_weight > 0.0 and (step % kl_every == 0):
+                c_inp = rng.choice(calib_ids)
+                for lm in lora_mods:
+                    lm.identity_mode = True
+                with torch.no_grad():
+                    b_probs = F.softmax(model(input_ids=c_inp, use_cache=False).logits.float(), dim=-1)
+                for lm in lora_mods:
+                    lm.identity_mode = False
+                ad_logits = model(input_ids=c_inp, use_cache=False).logits.float()
+                kl_loss = F.kl_div(
+                    F.log_softmax(ad_logits.reshape(-1, ad_logits.size(-1)), dim=-1),
+                    b_probs.reshape(-1, b_probs.size(-1)),
+                    reduction="batchmean",
+                )
+                (float(kl_weight) * kl_loss).backward()
+                kl_val = float(kl_loss.item())
+
             torch.nn.utils.clip_grad_norm_(params, 1.0)
             opt.step()
             sched.step()
             if step == 1 or step % 30 == 0 or step == steps:
-                print(f"[lora {step:3d}/{steps}] loss={loss_acc:.4f} lr={sched.get_last_lr()[0]:.6f}", flush=True)
+                print(
+                    f"[lora {'+'.join(kinds)} lr={lr:.0e} kl={kl_weight:.2f} s={seed} {step:3d}/{steps}] "
+                    f"loss={loss_acc:.4f} kl={kl_val:.4f} lr_now={sched.get_last_lr()[0]:.6f}",
+                    flush=True,
+                )
     finally:
+        for lm in lora_mods:
+            lm.identity_mode = False
         model.gradient_checkpointing_disable()
         model.config.use_cache = orig_cache
     return time.time() - t0, total_bytes
@@ -494,6 +629,12 @@ def _run_dry_run_cpu(output_path: Path) -> int:
 
     cms_tr, cms_ev = load_cms_datasets(VERIFIER_DIR)
     sql_tr, sql_ev = build_sql_json_dataset()
+    sql_diag = _diagnose_sql_failures(["not json", "```json\n{}\n```"] + [r["target_json"] for r in sql_ev[2:]], sql_ev)
+    assert sql_diag["counts"]["parse_error"] == 1 and sql_diag["counts"]["markdown_fence"] == 1
+    dummy_a = [{"lcd_id": f"L{i}", "clinical_criteria_f1": 0.5, "negated_exclusions_f1": 1.0, "format_valid": True} for i in range(8)]
+    dummy_b = [{"lcd_id": f"L{i}", "clinical_criteria_f1": 0.3, "negated_exclusions_f1": 1.0, "format_valid": i % 2 == 0} for i in range(8)]
+    summary["bootstrap_smoke"] = _bootstrap_cms_delta(dummy_a, dummy_b, "clause_f1", n_boot=200)
+    summary["sql_diag_smoke"] = sql_diag["counts"]
     summary["datasets"] = {"cms_train": len(cms_tr), "cms_eval": len(cms_ev), "sql_train": len(sql_tr), "sql_eval": len(sql_ev)}
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
@@ -510,8 +651,9 @@ def main(argv: List[str] | None = None) -> int:
     ap.add_argument("--grad-accum", type=int, default=4)
     ap.add_argument("--seeds", type=str, default="42", help="Comma-separated random seeds (default: 42)")
     ap.add_argument("--lora-lr", type=float, default=2e-4, help="LoRA learning rate (default: 2e-4)")
-    ap.add_argument("--lora-kl-weight", type=float, default=0.0, help="LoRA KL weight placeholder for parity sweeps (default: 0.0)")
+    ap.add_argument("--lora-kl-weight", type=float, default=0.0, help="LoRA KL weight toward frozen base logits (default: 0.0)")
     ap.add_argument("--lora-kinds", type=str, default="gate_proj", help="Comma-separated LoRA projections (default: gate_proj)")
+    ap.add_argument("--v2-multiseed", action="store_true", help="Run multi-seed PTE + matched LoRA sweep + SQL failure diagnosis (writes pte_flavors_v2_multiseed_receipts.json)")
     ap.add_argument("--dry-run-cpu", action="store_true")
     ap.add_argument("--output", type=Path, default=None)
     args = ap.parse_args(argv)
@@ -520,6 +662,11 @@ def main(argv: List[str] | None = None) -> int:
         return _run_dry_run_cpu(args.output or Path("/tmp/pte_flavors_dry.json"))
 
     from transformers import AutoModelForCausalLM, AutoTokenizer
+
+    seeds = [int(x.strip()) for x in args.seeds.split(",") if x.strip()]
+    if args.v2_multiseed and seeds == [42]:
+        seeds = [42, 43, 44]
+    lora_kinds = tuple(x.strip() for x in args.lora_kinds.split(",") if x.strip())
 
     t_start = time.time()
     work_dir = args.work_dir
@@ -530,7 +677,7 @@ def main(argv: List[str] | None = None) -> int:
 
     gpu_profile = _detect_gpu_profile()
     device = "cuda" if gpu_profile["cuda_available"] else "cpu"
-    print(f"[pte_flavors] Hardware: {gpu_profile}", flush=True)
+    print(f"[pte_flavors] Hardware: {gpu_profile} v2_multiseed={args.v2_multiseed} seeds={seeds}", flush=True)
 
     cms_train, cms_eval = load_cms_datasets(VERIFIER_DIR)
     sql_train, sql_eval = build_sql_json_dataset(n_train=120, n_test=32, seed=42)
@@ -548,20 +695,20 @@ def main(argv: List[str] | None = None) -> int:
     inter_size = int(model.config.intermediate_size)
     print(f"[pte_flavors] Loaded {MODEL_ID}@{MODEL_REV} hidden={hidden_size} inter={inter_size} layers={EDIT_LAYERS}", flush=True)
 
-    cuda_vmm = _run_cuda_vmm_probe(work_dir)
-    print(f"[pte_flavors] CUDA VMM probe: {cuda_vmm}", flush=True)
-
     def _assert_immutable(tag: str) -> bool:
         sha_now = _snapshot_sha256(model, EDIT_LAYERS)
         ok = sha_now == sha_before
         assert ok, f"FATAL: base weights mutated during {tag}"
         return ok
 
+    per_record_cache: Dict[str, List[Dict[str, Any]]] = {}
+
     def _eval_cms_arm(arm: str, adapter_bytes: int, extra: Dict[str, Any]) -> Dict[str, Any]:
         nll = _eval_task_nll(model, tok, cms_eval, CMS_SYSTEM_PROMPT, device)
         gppl = _eval_general_ppl(model, tok, GENERAL_EVAL_PASSAGES, device)
         preds = _generate_batch(model, tok, cms_eval, CMS_SYSTEM_PROMPT, device, batch_size=6, max_new_tokens=448)
         scores = _score_cms(arm, cms_eval, preds, results_dir)
+        per_record_cache[arm] = scores["per_record_cleaned_32"]
         c32 = scores["cleaned_32_strict"]
         rec = {
             "arm": arm,
@@ -572,6 +719,8 @@ def main(argv: List[str] | None = None) -> int:
             "cleaned_32_strict": c32,
             "frozen_36_strict": scores["frozen_36_strict"],
             "frozen_36_fence_stripped": scores["frozen_36_fence_stripped"],
+            "preds_file": scores["preds_file"],
+            "verifier_file": scores["verifier_file"],
             "weights_sha256_unchanged": True,
             **extra,
         }
@@ -583,6 +732,241 @@ def main(argv: List[str] | None = None) -> int:
             flush=True,
         )
         return rec
+
+    if args.v2_multiseed:
+        cms_arms_v2: List[Dict[str, Any]] = []
+        lora_sweep: List[Dict[str, Any]] = []
+        sql_results_v2: List[Dict[str, Any]] = []
+        exported_b64_v2: Dict[str, str] = {}
+        out_v2 = results_dir / "pte_flavors_v2_multiseed_receipts.json"
+        base_gppl = 0.0
+        base_nll = 0.0
+        best_lora_cfg: Dict[str, Any] = {}
+
+        def _flush_v2(status: str, aggregates: Dict[str, Any] | None = None, paired_cis: Dict[str, Any] | None = None, sql_diag: Dict[str, Any] | None = None) -> Dict[str, Any]:
+            el = round(time.time() - t_start, 2)
+            rec_v2 = {
+                "project": "pte-flavors",
+                "version": "v2_multiseed",
+                "status": status,
+                "gpu_profile": gpu_profile,
+                "seeds": seeds,
+                "wall_clock_seconds": el,
+                "estimated_cus_billed": round((el / 3600.0) * float(gpu_profile["estimated_cu_per_hr"]), 4),
+                "model": {"id": MODEL_ID, "rev": MODEL_REV, "license": "apache-2.0", "hidden_size": hidden_size, "intermediate_size": inter_size},
+                "edit_layers": EDIT_LAYERS,
+                "sample_layer12_gate_sha256": sha_before[f"{EDIT_LAYERS[0]}:gate_proj"],
+                "lora_sweep_seed42": lora_sweep,
+                "best_matched_lora_cfg": best_lora_cfg,
+                "cms_arms": cms_arms_v2,
+                "cms_aggregates": aggregates or {},
+                "paired_bootstrap_ci95_vs_base_and_lora": paired_cis or {},
+                "sql_flavor_b": sql_results_v2,
+                "sql_base_failure_diagnosis": sql_diag or {},
+                "adapters_b64": exported_b64_v2,
+            }
+            out_v2.write_text(json.dumps(rec_v2, indent=2) + "\n", encoding="utf-8")
+            return rec_v2
+
+        # 1. Base model (deterministic greedy)
+        base_rec = _eval_cms_arm("arm0_base", 0, {"arm_group": "arm0_base", "seed": 42, "page_bytes": 0, "layers_kind": "none"})
+        cms_arms_v2.append(base_rec)
+        base_gppl = base_rec["general_ppl"]
+        base_nll = base_rec["cms_test_nll"]
+        _flush_v2("in_progress")
+
+        # 2. Matched LoRA sweep on seed 42
+        sweep_cfgs = [
+            {"tag": "lora_r8_gate_lr2e4_kl0", "kinds": ("gate_proj",), "lr": 2e-4, "kl": 0.0},
+            {"tag": "lora_r8_gate_up_lr2e4_kl015", "kinds": ("gate_proj", "up_proj"), "lr": 2e-4, "kl": 0.15},
+            {"tag": "lora_r8_gate_up_lr5e4_kl015", "kinds": ("gate_proj", "up_proj"), "lr": 5e-4, "kl": 0.15},
+            {"tag": "lora_r8_gate_lr5e4_kl015", "kinds": ("gate_proj",), "lr": 5e-4, "kl": 0.15},
+        ]
+        for cfg in sweep_cfgs:
+            _restore_orig_linears(model, orig_snap)
+            t_l, l_bytes = _train_lora(
+                model, tok, EDIT_LAYERS, cms_train, CMS_SYSTEM_PROMPT, device,
+                rank=8, steps=args.steps, grad_accum=args.grad_accum, lr=cfg["lr"], seed=seeds[0],
+                kinds=cfg["kinds"], kl_weight=cfg["kl"],
+            )
+            r_sw = _eval_cms_arm(
+                f"{cfg['tag']}_s{seeds[0]}", l_bytes,
+                {
+                    "arm_group": cfg["tag"], "seed": seeds[0], "train_seconds": round(t_l, 2),
+                    "page_bytes": 0, "layers_kind": "+".join(cfg["kinds"]) + "_lora_r8",
+                    "lora_lr": cfg["lr"], "lora_kl_weight": cfg["kl"],
+                },
+            )
+            lora_sweep.append(r_sw)
+            _restore_orig_linears(model, orig_snap)
+            _assert_immutable(cfg["tag"])
+            gc.collect()
+            torch.cuda.empty_cache() if torch.cuda.is_available() else None
+            _flush_v2("in_progress")
+
+        # Keep seed-42 v1 baseline as arm2_lora_r8_gate
+        v1_lora_s0 = dict(lora_sweep[0])
+        v1_lora_s0["arm_group"] = "arm2_lora_r8_gate"
+        cms_arms_v2.append(v1_lora_s0)
+
+        # Pick best matched LoRA config (guard general_ppl <= 1.15 * base_gppl when possible)
+        eligible = [r for r in lora_sweep if r["general_ppl"] <= 1.15 * base_gppl] or lora_sweep
+        winner = max(
+            eligible,
+            key=lambda r: (
+                float(r["cleaned_32_strict"]["clause_only_composite_f1"]),
+                float(r["cleaned_32_strict"]["pass_at_1_rate"]),
+                -float(r["cms_test_nll"]),
+            ),
+        )
+        winner_cfg = next(c for c in sweep_cfgs if c["tag"] == winner["arm_group"])
+        best_lora_cfg = {"tag": winner_cfg["tag"], "kinds": list(winner_cfg["kinds"]), "lr": winner_cfg["lr"], "kl": winner_cfg["kl"]}
+        print(f"[pte_flavors] Best matched LoRA on seed {seeds[0]}: {best_lora_cfg}", flush=True)
+
+        w_s0 = dict(winner)
+        w_s0["arm_group"] = "arm2b_lora_r8_matched"
+        cms_arms_v2.append(w_s0)
+
+        # Additional seeds for arm2_lora_r8_gate and arm2b_lora_r8_matched
+        for s in seeds[1:]:
+            _restore_orig_linears(model, orig_snap)
+            t_l, l_bytes = _train_lora(
+                model, tok, EDIT_LAYERS, cms_train, CMS_SYSTEM_PROMPT, device,
+                rank=8, steps=args.steps, grad_accum=args.grad_accum, lr=2e-4, seed=s, kinds=("gate_proj",), kl_weight=0.0,
+            )
+            cms_arms_v2.append(_eval_cms_arm(
+                f"arm2_lora_r8_gate_s{s}", l_bytes,
+                {"arm_group": "arm2_lora_r8_gate", "seed": s, "train_seconds": round(t_l, 2), "page_bytes": 0, "layers_kind": "gate_proj_lora_r8", "lora_lr": 2e-4, "lora_kl_weight": 0.0},
+            ))
+            _restore_orig_linears(model, orig_snap)
+            _assert_immutable(f"arm2_lora_r8_gate_s{s}")
+            gc.collect()
+            torch.cuda.empty_cache() if torch.cuda.is_available() else None
+
+            if winner_cfg["tag"] != "lora_r8_gate_lr2e4_kl0":
+                _restore_orig_linears(model, orig_snap)
+                t_l, l_bytes = _train_lora(
+                    model, tok, EDIT_LAYERS, cms_train, CMS_SYSTEM_PROMPT, device,
+                    rank=8, steps=args.steps, grad_accum=args.grad_accum, lr=winner_cfg["lr"], seed=s,
+                    kinds=winner_cfg["kinds"], kl_weight=winner_cfg["kl"],
+                )
+                cms_arms_v2.append(_eval_cms_arm(
+                    f"arm2b_lora_r8_matched_s{s}", l_bytes,
+                    {"arm_group": "arm2b_lora_r8_matched", "seed": s, "train_seconds": round(t_l, 2), "page_bytes": 0, "layers_kind": "+".join(winner_cfg["kinds"]) + "_lora_r8", "lora_lr": winner_cfg["lr"], "lora_kl_weight": winner_cfg["kl"]},
+                ))
+                _restore_orig_linears(model, orig_snap)
+                _assert_immutable(f"arm2b_lora_r8_matched_s{s}")
+                gc.collect()
+                torch.cuda.empty_cache() if torch.cuda.is_available() else None
+            else:
+                dup = dict(cms_arms_v2[-1])
+                dup["arm_group"] = "arm2b_lora_r8_matched"
+                cms_arms_v2.append(dup)
+            _flush_v2("in_progress")
+
+        # 3. Multi-seed PTE arms
+        pte_specs = [
+            ("arm3_pte_4k_gate", ("gate_proj",), 4096, 4092),
+            ("arm4_pte_4k_gate_up", ("gate_proj", "up_proj"), 4096, 8184),
+            ("arm5_pte_16k_apple_silicon", ("gate_proj",), 16384, 4092),
+        ]
+        for grp, kinds, pb, bud in pte_specs:
+            for s in seeds:
+                _restore_orig_linears(model, orig_snap)
+                wr = _wrap_pte(model, EDIT_LAYERS, kinds, page_bytes=pb, group_size=32, seed=s)
+                t_p, raw_a, kept_a = _train_pte(
+                    model, tok, wr, cms_train, CMS_SYSTEM_PROMPT, device,
+                    steps=args.steps, grad_accum=args.grad_accum, lr=0.08, budget=bud, seed=s,
+                )
+                fname = f"{grp}_s{s}.pte"
+                pte_p = adapters_dir / fname
+                meta_p = export_pte_file(pte_p, kept_a, pb, hidden_size, inter_size)
+                if s == seeds[0]:
+                    exported_b64_v2[fname] = base64.b64encode(pte_p.read_bytes()).decode("ascii")
+                cms_arms_v2.append(_eval_cms_arm(
+                    f"{grp}_s{s}", meta_p["bytes"],
+                    {
+                        "arm_group": grp, "seed": s, "train_seconds": round(t_p, 2),
+                        "page_bytes": pb, "num_entries": len(kept_a), "raw_active_edits": raw_a,
+                        "layers_kind": "+".join(kinds), "pte_sha256": meta_p["sha256"],
+                    },
+                ))
+                _restore_orig_linears(model, orig_snap)
+                _assert_immutable(f"{grp}_s{s}")
+                del wr
+                gc.collect()
+                torch.cuda.empty_cache() if torch.cuda.is_available() else None
+                _flush_v2("in_progress")
+
+        # 4. Flavor B SQL-in-JSON + failure diagnosis for sql_base
+        sql_base_diag: Dict[str, Any] = {}
+        for s_arm in ("sql_base", "sql_random_4k", "sql_pte_4k"):
+            _restore_orig_linears(model, orig_snap)
+            extra_s: Dict[str, Any] = {"adapter_kib": 0.0}
+            if s_arm == "sql_random_4k":
+                wr = _wrap_pte(model, EDIT_LAYERS, ("gate_proj",), page_bytes=4096, group_size=32, seed=seeds[0])
+                kr = run_random_pte_control(wr, budget=4092, seed=888)
+                extra_s = {"adapter_kib": round((32 + len(kr) * 8) / 1024.0, 3), "num_entries": len(kr)}
+            elif s_arm == "sql_pte_4k":
+                wr = _wrap_pte(model, EDIT_LAYERS, ("gate_proj",), page_bytes=4096, group_size=32, seed=seeds[0])
+                ts, ra, ks = _train_pte(
+                    model, tok, wr, sql_train, SQL_SYSTEM_PROMPT, device,
+                    steps=args.sql_steps, grad_accum=args.grad_accum, lr=0.08, budget=4092, seed=seeds[0],
+                    max_prompt_tokens=384, max_target_tokens=160,
+                )
+                pte_sql_4k = adapters_dir / "flavor_b_sql_4k_v2.pte"
+                meta_s = export_pte_file(pte_sql_4k, ks, 4096, hidden_size, inter_size)
+                exported_b64_v2["flavor_b_sql_4k_v2.pte"] = base64.b64encode(pte_sql_4k.read_bytes()).decode("ascii")
+                extra_s = {"train_seconds": round(ts, 2), "adapter_kib": meta_s["kib"], "num_entries": len(ks), "raw_active_edits": ra, "pte_sha256": meta_s["sha256"]}
+            s_nll = _eval_task_nll(model, tok, sql_eval, SQL_SYSTEM_PROMPT, device, 384, 160)
+            s_preds = _generate_batch(model, tok, sql_eval, SQL_SYSTEM_PROMPT, device, batch_size=8, max_new_tokens=140, max_prompt_tokens=384)
+            sql_pred_path = results_dir / f"preds_sql_{s_arm}_v2.jsonl"
+            sql_rows = [
+                {"table": r.get("table"), "template": r.get("template"), "prompt": r["user_prompt"], "target_json": r["target_json"], "prediction": p}
+                for r, p in zip(sql_eval, s_preds)
+            ]
+            sql_pred_path.write_text("\n".join(json.dumps(x) for x in sql_rows) + "\n", encoding="utf-8")
+            s_sc = score_sql_json_predictions(s_preds, sql_eval)
+            if s_arm == "sql_base":
+                sql_base_diag = _diagnose_sql_failures(s_preds, sql_eval)
+                print(f"[pte_flavors] sql_base diagnosis: {sql_base_diag['counts']}", flush=True)
+            sql_results_v2.append({"arm": s_arm, "test_nll": round(s_nll, 5), "preds_file": sql_pred_path.name, **s_sc, **extra_s})
+            print(f"[pte_flavors] {s_arm}: nll={s_nll:.4f} JSON={s_sc['json_validity_rate']:.1%} schema={s_sc['schema_ok_rate']:.1%} exact={s_sc['exact_match_rate']:.1%}", flush=True)
+            _restore_orig_linears(model, orig_snap)
+            _assert_immutable(s_arm)
+
+        # 5. Compute aggregates + paired bootstrap 95% CIs on per-rule scores
+        groups: Dict[str, List[Dict[str, Any]]] = {}
+        for r in cms_arms_v2:
+            groups.setdefault(r["arm_group"], []).append(r)
+        aggregates = {g: _aggregate_cms_group(rs) for g, rs in groups.items()}
+
+        paired_cis: Dict[str, Any] = {}
+        base_pr = per_record_cache.get("arm0_base", [])
+        lora0_pr = per_record_cache.get(v1_lora_s0["arm"], [])
+        lorab_pr = per_record_cache.get(w_s0["arm"], [])
+        for r in cms_arms_v2:
+            if r["arm"] == "arm0_base":
+                continue
+            pr = per_record_cache.get(r["arm"], [])
+            if not pr:
+                continue
+            paired_cis[r["arm"]] = {
+                "vs_base_clause_f1": _bootstrap_cms_delta(pr, base_pr, "clause_f1"),
+                "vs_base_format_valid": _bootstrap_cms_delta(pr, base_pr, "format_valid"),
+                "vs_lora_v1_s0_clause_f1": _bootstrap_cms_delta(pr, lora0_pr, "clause_f1"),
+                "vs_lora_matched_s0_clause_f1": _bootstrap_cms_delta(pr, lorab_pr, "clause_f1"),
+            }
+
+        receipt_v2 = _flush_v2("verified_gpu_run", aggregates=aggregates, paired_cis=paired_cis, sql_diag=sql_base_diag)
+        print("=== PTE_FLAVORS_V2_RECEIPT_JSON_START ===", flush=True)
+        print(json.dumps(receipt_v2), flush=True)
+        print("=== PTE_FLAVORS_V2_RECEIPT_JSON_END ===", flush=True)
+        print(f"[pte_flavors] v2_multiseed done in {receipt_v2['wall_clock_seconds']}s (est {receipt_v2['estimated_cus_billed']} CUs).", flush=True)
+        return 0
+
+    cuda_vmm = _run_cuda_vmm_probe(work_dir)
+    print(f"[pte_flavors] CUDA VMM probe: {cuda_vmm}", flush=True)
 
     cms_arms: List[Dict[str, Any]] = []
     exported_b64: Dict[str, str] = {}

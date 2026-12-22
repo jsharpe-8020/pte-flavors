@@ -1,0 +1,1531 @@
+{
+  "benchmark": "cms-medicare-policy-audit-v1",
+  "model_name": "arm5_pte_16k_apple_silicon_s43",
+  "model_family": "qwen3-8b-bf16",
+  "hybrid_sqlite_overlay": false,
+  "cleaned_split": "all",
+  "elapsed_ms": 582.19,
+  "missing_lcd_ids": [],
+  "integrity_locks": {
+    "gold_eval_36_sha256": "9088fcf0ce46586a3c92ffd47a8b9c784c5d23ed4474efc02b820cbd5fae997a",
+    "rewards_py_sha256": "d93c3be77b5169760b9bae05e4d772a9637b261d57cfb2c7bdfc6078bfb0bb84",
+    "cleaned_32_dropped_ids": [
+      "L33456",
+      "L35041",
+      "L38387",
+      "L38584"
+    ],
+    "cleaned_32_drop_reasons": {
+      "L35041": "Cross-split syndicated prose overlap (5-gram Jaccard 0.929 with train L36690)",
+      "L33456": "Cross-split syndicated prose overlap (5-gram Jaccard 0.812 with train L33618)",
+      "L38584": "Intra-gold verbatim duplicate (5-gram Jaccard 1.000 with gold L38566)",
+      "L38387": "Preamble-clipped inside History/Background (0 gold clinical criteria, 0 exclusions)"
+    }
+  },
+  "headline_cleaned_32_strict": {
+    "count": 32,
+    "strip_fences": false,
+    "json_validity_rate": 1.0,
+    "pass_at_1_rate": 0.2812,
+    "mean_total_reward": 0.7637,
+    "total_reward_ci95": {
+      "mean": 0.7637,
+      "ci95_low": 0.7196,
+      "ci95_high": 0.8021
+    },
+    "mean_r_fmt": 0.25,
+    "mean_r_sem": 0.5137,
+    "mean_linked_article_f1": 1.0,
+    "change_category_accuracy": 0.875,
+    "mean_clinical_criteria_f1_all": 0.4613,
+    "mean_negated_exclusions_f1_all": 0.5655,
+    "nonempty_criteria_count": 31,
+    "nonempty_criteria_f1": 0.4762,
+    "nonempty_criteria_ci95": {
+      "mean": 0.4762,
+      "ci95_low": 0.432,
+      "ci95_high": 0.5225
+    },
+    "nonempty_exclusions_count": 20,
+    "nonempty_exclusions_f1": 0.3048,
+    "nonempty_exclusions_ci95": {
+      "mean": 0.3048,
+      "ci95_low": 0.1907,
+      "ci95_high": 0.4227
+    },
+    "empty_exclusions_count": 12,
+    "exclusion_abstention_fp_rate": 0.0,
+    "clause_only_composite_f1": 0.3905,
+    "clause_only_row_ci95": {
+      "mean": 0.4218,
+      "ci95_low": 0.3657,
+      "ci95_high": 0.4761
+    },
+    "nonempty_added_icd10_count": 0,
+    "nonempty_added_icd10_f1": null,
+    "nonempty_removed_icd10_count": 0,
+    "nonempty_removed_icd10_f1": null,
+    "negation_flip_rate": 0.0,
+    "anti_hack_cap_rate": 0.0,
+    "gaming_telemetry": {
+      "total_predicted_clauses": 144,
+      "mega_clauses_over_45_words": 1,
+      "mega_clause_rate": 0.0069,
+      "mean_verbatim_6gram_copy_ratio": 0.1487,
+      "header_echo_suspected": false
+    }
+  },
+  "headline_cleaned_32_fence_stripped": {
+    "count": 32,
+    "strip_fences": true,
+    "json_validity_rate": 1.0,
+    "pass_at_1_rate": 0.2812,
+    "mean_total_reward": 0.7637,
+    "total_reward_ci95": {
+      "mean": 0.7637,
+      "ci95_low": 0.7196,
+      "ci95_high": 0.8021
+    },
+    "mean_r_fmt": 0.25,
+    "mean_r_sem": 0.5137,
+    "mean_linked_article_f1": 1.0,
+    "change_category_accuracy": 0.875,
+    "mean_clinical_criteria_f1_all": 0.4613,
+    "mean_negated_exclusions_f1_all": 0.5655,
+    "nonempty_criteria_count": 31,
+    "nonempty_criteria_f1": 0.4762,
+    "nonempty_criteria_ci95": {
+      "mean": 0.4762,
+      "ci95_low": 0.432,
+      "ci95_high": 0.5225
+    },
+    "nonempty_exclusions_count": 20,
+    "nonempty_exclusions_f1": 0.3048,
+    "nonempty_exclusions_ci95": {
+      "mean": 0.3048,
+      "ci95_low": 0.1907,
+      "ci95_high": 0.4227
+    },
+    "empty_exclusions_count": 12,
+    "exclusion_abstention_fp_rate": 0.0,
+    "clause_only_composite_f1": 0.3905,
+    "clause_only_row_ci95": {
+      "mean": 0.4218,
+      "ci95_low": 0.3657,
+      "ci95_high": 0.4761
+    },
+    "nonempty_added_icd10_count": 0,
+    "nonempty_added_icd10_f1": null,
+    "nonempty_removed_icd10_count": 0,
+    "nonempty_removed_icd10_f1": null,
+    "negation_flip_rate": 0.0,
+    "anti_hack_cap_rate": 0.0,
+    "gaming_telemetry": {
+      "total_predicted_clauses": 144,
+      "mega_clauses_over_45_words": 1,
+      "mega_clause_rate": 0.0069,
+      "mean_verbatim_6gram_copy_ratio": 0.1487,
+      "header_echo_suspected": false
+    }
+  },
+  "cleaned_32_by_stratum_fence_stripped": {
+    "moldx_oncology": {
+      "count": 17,
+      "strip_fences": true,
+      "json_validity_rate": 1.0,
+      "pass_at_1_rate": 0.3529,
+      "mean_total_reward": 0.7817,
+      "total_reward_ci95": {
+        "mean": 0.7817,
+        "ci95_low": 0.7254,
+        "ci95_high": 0.8322
+      },
+      "mean_r_fmt": 0.25,
+      "mean_r_sem": 0.5317,
+      "mean_linked_article_f1": 1.0,
+      "change_category_accuracy": 0.9412,
+      "mean_clinical_criteria_f1_all": 0.472,
+      "mean_negated_exclusions_f1_all": 0.5338,
+      "nonempty_criteria_count": 16,
+      "nonempty_criteria_f1": 0.5015,
+      "nonempty_criteria_ci95": {
+        "mean": 0.5015,
+        "ci95_low": 0.455,
+        "ci95_high": 0.5527
+      },
+      "nonempty_exclusions_count": 11,
+      "nonempty_exclusions_f1": 0.2796,
+      "nonempty_exclusions_ci95": {
+        "mean": 0.2796,
+        "ci95_low": 0.1358,
+        "ci95_high": 0.4471
+      },
+      "empty_exclusions_count": 6,
+      "exclusion_abstention_fp_rate": 0.0,
+      "clause_only_composite_f1": 0.3905,
+      "clause_only_row_ci95": {
+        "mean": 0.4404,
+        "ci95_low": 0.3688,
+        "ci95_high": 0.5147
+      },
+      "nonempty_added_icd10_count": 0,
+      "nonempty_added_icd10_f1": null,
+      "nonempty_removed_icd10_count": 0,
+      "nonempty_removed_icd10_f1": null,
+      "negation_flip_rate": 0.0,
+      "anti_hack_cap_rate": 0.0,
+      "gaming_telemetry": {
+        "total_predicted_clauses": 75,
+        "mega_clauses_over_45_words": 0,
+        "mega_clause_rate": 0.0,
+        "mean_verbatim_6gram_copy_ratio": 0.1501,
+        "header_echo_suspected": false
+      }
+    },
+    "general": {
+      "count": 15,
+      "strip_fences": true,
+      "json_validity_rate": 1.0,
+      "pass_at_1_rate": 0.2,
+      "mean_total_reward": 0.7433,
+      "total_reward_ci95": {
+        "mean": 0.7433,
+        "ci95_low": 0.684,
+        "ci95_high": 0.8033
+      },
+      "mean_r_fmt": 0.25,
+      "mean_r_sem": 0.4933,
+      "mean_linked_article_f1": 1.0,
+      "change_category_accuracy": 0.8,
+      "mean_clinical_criteria_f1_all": 0.4492,
+      "mean_negated_exclusions_f1_all": 0.6015,
+      "nonempty_criteria_count": 15,
+      "nonempty_criteria_f1": 0.4492,
+      "nonempty_criteria_ci95": {
+        "mean": 0.4492,
+        "ci95_low": 0.3731,
+        "ci95_high": 0.526
+      },
+      "nonempty_exclusions_count": 9,
+      "nonempty_exclusions_f1": 0.3358,
+      "nonempty_exclusions_ci95": {
+        "mean": 0.3358,
+        "ci95_low": 0.1637,
+        "ci95_high": 0.4923
+      },
+      "empty_exclusions_count": 6,
+      "exclusion_abstention_fp_rate": 0.0,
+      "clause_only_composite_f1": 0.3925,
+      "clause_only_row_ci95": {
+        "mean": 0.4008,
+        "ci95_low": 0.326,
+        "ci95_high": 0.4672
+      },
+      "nonempty_added_icd10_count": 0,
+      "nonempty_added_icd10_f1": null,
+      "nonempty_removed_icd10_count": 0,
+      "nonempty_removed_icd10_f1": null,
+      "negation_flip_rate": 0.0,
+      "anti_hack_cap_rate": 0.0,
+      "gaming_telemetry": {
+        "total_predicted_clauses": 69,
+        "mega_clauses_over_45_words": 1,
+        "mega_clause_rate": 0.0145,
+        "mean_verbatim_6gram_copy_ratio": 0.1471,
+        "header_echo_suspected": false
+      }
+    }
+  },
+  "frozen_36_strict": {
+    "count": 36,
+    "strip_fences": false,
+    "json_validity_rate": 1.0,
+    "pass_at_1_rate": 0.3056,
+    "mean_total_reward": 0.7669,
+    "total_reward_ci95": {
+      "mean": 0.7669,
+      "ci95_low": 0.7271,
+      "ci95_high": 0.8018
+    },
+    "mean_r_fmt": 0.25,
+    "mean_r_sem": 0.5169,
+    "mean_linked_article_f1": 1.0,
+    "change_category_accuracy": 0.8889,
+    "mean_clinical_criteria_f1_all": 0.4458,
+    "mean_negated_exclusions_f1_all": 0.586,
+    "nonempty_criteria_count": 34,
+    "nonempty_criteria_f1": 0.472,
+    "nonempty_criteria_ci95": {
+      "mean": 0.472,
+      "ci95_low": 0.4287,
+      "ci95_high": 0.5192
+    },
+    "nonempty_exclusions_count": 21,
+    "nonempty_exclusions_f1": 0.2903,
+    "nonempty_exclusions_ci95": {
+      "mean": 0.2903,
+      "ci95_low": 0.1801,
+      "ci95_high": 0.4062
+    },
+    "empty_exclusions_count": 15,
+    "exclusion_abstention_fp_rate": 0.0,
+    "clause_only_composite_f1": 0.3811,
+    "clause_only_row_ci95": {
+      "mean": 0.4181,
+      "ci95_low": 0.3635,
+      "ci95_high": 0.4715
+    },
+    "nonempty_added_icd10_count": 0,
+    "nonempty_added_icd10_f1": null,
+    "nonempty_removed_icd10_count": 0,
+    "nonempty_removed_icd10_f1": null,
+    "negation_flip_rate": 0.0,
+    "anti_hack_cap_rate": 0.0,
+    "gaming_telemetry": {
+      "total_predicted_clauses": 157,
+      "mega_clauses_over_45_words": 1,
+      "mega_clause_rate": 0.0064,
+      "mean_verbatim_6gram_copy_ratio": 0.1371,
+      "header_echo_suspected": false
+    }
+  },
+  "frozen_36_fence_stripped": {
+    "count": 36,
+    "strip_fences": true,
+    "json_validity_rate": 1.0,
+    "pass_at_1_rate": 0.3056,
+    "mean_total_reward": 0.7669,
+    "total_reward_ci95": {
+      "mean": 0.7669,
+      "ci95_low": 0.7271,
+      "ci95_high": 0.8018
+    },
+    "mean_r_fmt": 0.25,
+    "mean_r_sem": 0.5169,
+    "mean_linked_article_f1": 1.0,
+    "change_category_accuracy": 0.8889,
+    "mean_clinical_criteria_f1_all": 0.4458,
+    "mean_negated_exclusions_f1_all": 0.586,
+    "nonempty_criteria_count": 34,
+    "nonempty_criteria_f1": 0.472,
+    "nonempty_criteria_ci95": {
+      "mean": 0.472,
+      "ci95_low": 0.4287,
+      "ci95_high": 0.5192
+    },
+    "nonempty_exclusions_count": 21,
+    "nonempty_exclusions_f1": 0.2903,
+    "nonempty_exclusions_ci95": {
+      "mean": 0.2903,
+      "ci95_low": 0.1801,
+      "ci95_high": 0.4062
+    },
+    "empty_exclusions_count": 15,
+    "exclusion_abstention_fp_rate": 0.0,
+    "clause_only_composite_f1": 0.3811,
+    "clause_only_row_ci95": {
+      "mean": 0.4181,
+      "ci95_low": 0.3635,
+      "ci95_high": 0.4715
+    },
+    "nonempty_added_icd10_count": 0,
+    "nonempty_added_icd10_f1": null,
+    "nonempty_removed_icd10_count": 0,
+    "nonempty_removed_icd10_f1": null,
+    "negation_flip_rate": 0.0,
+    "anti_hack_cap_rate": 0.0,
+    "gaming_telemetry": {
+      "total_predicted_clauses": 157,
+      "mega_clauses_over_45_words": 1,
+      "mega_clause_rate": 0.0064,
+      "mean_verbatim_6gram_copy_ratio": 0.1371,
+      "header_echo_suspected": false
+    }
+  },
+  "per_record_cleaned_32": [
+    {
+      "lcd_id": "L33405",
+      "title": "Polysomnography and Sleep Testing",
+      "stratum": "general",
+      "status": "A",
+      "in_cleaned_32": true,
+      "drop_reason": null,
+      "total_reward": 0.5971,
+      "format_valid": true,
+      "clinical_criteria_f1": 0.2988,
+      "negated_exclusions_f1": 1.0,
+      "linked_article_f1": 1.0,
+      "change_category_match": false,
+      "negation_flips": 0,
+      "max_verbatim_copy_ratio": 0.0,
+      "mega_clause_flag": false,
+      "failure_tags": [
+        "Missed Criteria",
+        "Wrong Revision Category"
+      ],
+      "prediction_parsed": {
+        "lcd_id": "L33405",
+        "linked_article_ids": [
+          "A57496"
+        ],
+        "added_icd10": [],
+        "removed_icd10": [],
+        "clinical_criteria_changes": [
+          "Polysomnography (PSG) is reasonable and necessary for diagnosing sleep disorders and evaluating therapies like CPAP.",
+          "PSG requires sleep staging (EEG, EOG, EMG) and includes airflow, oxygen saturation, and body position monitoring.",
+          "PSG is required for diagnosing obstructive sleep apnea, periodic limb movement disorder, and narcolepsy.",
+          "PSG is required for evaluating the response to CPAP therapy and determining the need for alternative therapies."
+        ],
+        "negated_exclusions": [],
+        "change_category": "admin_only"
+      }
+    },
+    {
+      "lcd_id": "L33423",
+      "title": "Cardiac Computed Tomography & Angiography (CCTA)",
+      "stratum": "general",
+      "status": "A",
+      "in_cleaned_32": true,
+      "drop_reason": null,
+      "total_reward": 0.6292,
+      "format_valid": true,
+      "clinical_criteria_f1": 0.4343,
+      "negated_exclusions_f1": 1.0,
+      "linked_article_f1": 1.0,
+      "change_category_match": false,
+      "negation_flips": 0,
+      "max_verbatim_copy_ratio": 0.25,
+      "mega_clause_flag": false,
+      "failure_tags": [
+        "Missed Criteria",
+        "Wrong Revision Category"
+      ],
+      "prediction_parsed": {
+        "lcd_id": "L33423",
+        "linked_article_ids": [
+          "A56691"
+        ],
+        "added_icd10": [],
+        "removed_icd10": [],
+        "clinical_criteria_changes": [
+          "CCTA is reasonable/necessary for suspected symptomatic CAD or cardiac structural/morphologic anomalies.",
+          "Intermediate pre-test CAD probability (10-90%) by age, sex, and symptoms is required for symptomatic CAD evaluation.",
+          "Chest pain syndrome requires intermediate CAD probability, uninterpretable EKG, or uninterpretable/equivocal stress test.",
+          "CCTA is expected to avoid diagnostic cardiac catheterization; high pre-test CAD probability requires invasive coronary angiography."
+        ],
+        "negated_exclusions": [],
+        "change_category": "admin_only"
+      }
+    },
+    {
+      "lcd_id": "L33627",
+      "title": "Non-Invasive Vascular Studies",
+      "stratum": "general",
+      "status": "A",
+      "in_cleaned_32": true,
+      "drop_reason": null,
+      "total_reward": 0.6761,
+      "format_valid": true,
+      "clinical_criteria_f1": 0.4847,
+      "negated_exclusions_f1": 0.0,
+      "linked_article_f1": 1.0,
+      "change_category_match": true,
+      "negation_flips": 0,
+      "max_verbatim_copy_ratio": 0.1,
+      "mega_clause_flag": false,
+      "failure_tags": [
+        "Missed Criteria",
+        "Missed Exclusion"
+      ],
+      "prediction_parsed": {
+        "lcd_id": "L33627",
+        "linked_article_ids": [
+          "A56758"
+        ],
+        "added_icd10": [],
+        "removed_icd10": [],
+        "clinical_criteria_changes": [
+          "Medically necessary if physician has reasonable expectation that outcomes will impact clinical management.",
+          "Required for appropriate medical/surgical management or to avoid redundant testing.",
+          "Arterial studies are medically necessary when invasive correction is contemplated or grafts are being harvested."
+        ],
+        "negated_exclusions": [],
+        "change_category": "admin_only"
+      }
+    },
+    {
+      "lcd_id": "L33636",
+      "title": "Routine Foot Care and Debridement of Nails",
+      "stratum": "general",
+      "status": "A",
+      "in_cleaned_32": true,
+      "drop_reason": null,
+      "total_reward": 0.6914,
+      "format_valid": true,
+      "clinical_criteria_f1": 0.5799,
+      "negated_exclusions_f1": 0.0,
+      "linked_article_f1": 1.0,
+      "change_category_match": true,
+      "negation_flips": 0,
+      "max_verbatim_copy_ratio": 0.0769,
+      "mega_clause_flag": false,
+      "failure_tags": [
+        "Missed Exclusion"
+      ],
+      "prediction_parsed": {
+        "lcd_id": "L33636",
+        "linked_article_ids": [
+          "A57759"
+        ],
+        "added_icd10": [],
+        "removed_icd10": [],
+        "clinical_criteria_changes": [
+          "Routine foot care covered for systemic metabolic, neurologic, or peripheral vascular disease with severe circulatory embarrassment or desensitization.",
+          "Mycotic nail treatment covered with class findings or qualifying peripheral neuropathy causing risk from non-professional care.",
+          "Onychogryphosis covered with marked ambulation limitation, pain, or secondary infection from nail plate indentation/laceration.",
+          "Onychauxis covered with marked ambulation limitation, pain, or secondary infection from nail bed hypertrophy."
+        ],
+        "negated_exclusions": [],
+        "change_category": "admin_only"
+      }
+    },
+    {
+      "lcd_id": "L33766",
+      "title": "Visual Field Examination",
+      "stratum": "general",
+      "status": "A",
+      "in_cleaned_32": true,
+      "drop_reason": null,
+      "total_reward": 0.4575,
+      "format_valid": true,
+      "clinical_criteria_f1": 0.3611,
+      "negated_exclusions_f1": 0.5188,
+      "linked_article_f1": 1.0,
+      "change_category_match": false,
+      "negation_flips": 0,
+      "max_verbatim_copy_ratio": 0.0,
+      "mega_clause_flag": true,
+      "failure_tags": [
+        "Missed Criteria",
+        "Wrong Revision Category",
+        "Mega-Clause (>45w)"
+      ],
+      "prediction_parsed": {
+        "lcd_id": "L33766",
+        "linked_article_ids": [
+          "A57637"
+        ],
+        "added_icd10": [
+          "H57.811",
+          "H57.89"
+        ],
+        "removed_icd10": [
+          "H57.8"
+        ],
+        "clinical_criteria_changes": [
+          "Covered for glaucoma, glaucoma suspects, optic nerve/neurologic visual pathway/retina disorders, recent intracranial hemorrhage/mass/pressure, cerebral/precerebral artery occlusion/stenosis, transient ischemia/giant cell arteritis, buphthalmos/congenital posterior segment/ptosis workup, orbit inflammation, significant eye injury, or documented retinal detachment/cataract follow-up (excluding cataract extraction without glaucoma/glaucoma suspicion)."
+        ],
+        "negated_exclusions": [
+          "Not indicated for cataract extraction without glaucoma or glaucoma suspicion.",
+          "Not indicated for pretreatment visual field in retinal detachment or established cataract follow-up without other symptomatology."
+        ],
+        "change_category": "both"
+      }
+    },
+    {
+      "lcd_id": "L33967",
+      "title": "Vitamin B<sub>12</sub> Injections",
+      "stratum": "general",
+      "status": "A",
+      "in_cleaned_32": true,
+      "drop_reason": null,
+      "total_reward": 0.8477,
+      "format_valid": true,
+      "clinical_criteria_f1": 0.6106,
+      "negated_exclusions_f1": 0.6279,
+      "linked_article_f1": 1.0,
+      "change_category_match": true,
+      "negation_flips": 0,
+      "max_verbatim_copy_ratio": 0.5,
+      "mega_clause_flag": false,
+      "failure_tags": [],
+      "prediction_parsed": {
+        "lcd_id": "L33967",
+        "linked_article_ids": [
+          "A57755"
+        ],
+        "added_icd10": [],
+        "removed_icd10": [],
+        "clinical_criteria_changes": [
+          "Covered for low serum B12 or B12-deficiency conditions.",
+          "Covered as an adjunct to pemetrexed (1 mg IM pre-dose, then every 3 cycles) or pralatrexate (1 mg IM up to 10 weeks pre-dose, then every 8-10 weeks).",
+          "Subsequent B12 injections may be given the same day as pemetrexed or pralatrexate."
+        ],
+        "negated_exclusions": [
+          "Not covered for B12 injections to strengthen tendons, ligaments, or foot structures (per IOM 100-03 NCD 150.6)."
+        ],
+        "change_category": "admin_only"
+      }
+    },
+    {
+      "lcd_id": "L33977",
+      "title": "Transcranial Doppler Studies",
+      "stratum": "general",
+      "status": "A",
+      "in_cleaned_32": true,
+      "drop_reason": null,
+      "total_reward": 0.7987,
+      "format_valid": true,
+      "clinical_criteria_f1": 0.5478,
+      "negated_exclusions_f1": 0.4664,
+      "linked_article_f1": 1.0,
+      "change_category_match": true,
+      "negation_flips": 0,
+      "max_verbatim_copy_ratio": 0.0,
+      "mega_clause_flag": false,
+      "failure_tags": [
+        "Missed Exclusion"
+      ],
+      "prediction_parsed": {
+        "lcd_id": "L33977",
+        "linked_article_ids": [
+          "A57633"
+        ],
+        "added_icd10": [],
+        "removed_icd10": [],
+        "clinical_criteria_changes": [
+          "Medically necessary for suspected/confirmed severe intracranial arterial stenosis, focal ischemia, or brain death.",
+          "Required for assessing collateral circulation in known severe brain-feeding artery stenosis/occlusion.",
+          "Indicated for subarachnoid hemorrhage vasoconstriction assessment and arteriovenous malformation flow pattern evaluation."
+        ],
+        "negated_exclusions": [
+          "Headaches/dizziness without localizing signs/symptoms (nystagmus, limb ataxia) are not indications.",
+          "Cerebral vascular resistance/vasodilator drug monitoring is investigational.",
+          "Simple handheld Doppler without bidirectional flow analysis is part of the physical exam."
+        ],
+        "change_category": "admin_only"
+      }
+    },
+    {
+      "lcd_id": "L34399",
+      "title": "Ophthalmology: Posterior Segment Imaging (Extended Ophthalmoscopy and Fundus Photography)",
+      "stratum": "general",
+      "status": "A",
+      "in_cleaned_32": true,
+      "drop_reason": null,
+      "total_reward": 0.8565,
+      "format_valid": true,
+      "clinical_criteria_f1": 0.3942,
+      "negated_exclusions_f1": 1.0,
+      "linked_article_f1": 1.0,
+      "change_category_match": true,
+      "negation_flips": 0,
+      "max_verbatim_copy_ratio": 0.0,
+      "mega_clause_flag": false,
+      "failure_tags": [
+        "Missed Criteria"
+      ],
+      "prediction_parsed": {
+        "lcd_id": "L34399",
+        "linked_article_ids": [
+          "A57071"
+        ],
+        "added_icd10": [],
+        "removed_icd10": [],
+        "clinical_criteria_changes": [
+          "Fundus photography must be used in medical decision-making to document disease processes or follow their progress.",
+          "Extended ophthalmoscopy is indicated for complete posterior segment examination when general ophthalmoscopy is insufficient.",
+          "Photographs and interpretation/report are required for treatment planning and disease monitoring.",
+          "Extended ophthalmoscopy is performed with pupil dilation, scleral depression, and indirect or contact lens biomicroscopy."
+        ],
+        "negated_exclusions": [],
+        "change_category": "admin_only"
+      }
+    },
+    {
+      "lcd_id": "L34513",
+      "title": "Lab: Flow Cytometry",
+      "stratum": "general",
+      "status": "A",
+      "in_cleaned_32": true,
+      "drop_reason": null,
+      "total_reward": 0.7894,
+      "format_valid": true,
+      "clinical_criteria_f1": 0.3452,
+      "negated_exclusions_f1": 0.5629,
+      "linked_article_f1": 1.0,
+      "change_category_match": true,
+      "negation_flips": 0,
+      "max_verbatim_copy_ratio": 1.0,
+      "mega_clause_flag": false,
+      "failure_tags": [
+        "Missed Criteria"
+      ],
+      "prediction_parsed": {
+        "lcd_id": "L34513",
+        "linked_article_ids": [
+          "A55717"
+        ],
+        "added_icd10": [],
+        "removed_icd10": [],
+        "clinical_criteria_changes": [
+          "FCM is essential to evaluate hematolymphoid lineages in cytopenias/hypercellular hematolymphoid disorders when preliminary testing fails to reveal a cause.",
+          "Immunophenotyping by FCM allows multiparameter evaluation of single cells and small samples in suspected NHLs.",
+          "FCM is useful in hypercellular hematolymphoid disorders to differentiate reactive conditions from neoplastic conditions when blasts are absent.",
+          "FCM is not indicated for isolated neutrophilic leukocytosis, polycythemia, or basophilia without blasts."
+        ],
+        "negated_exclusions": [
+          "Anemia alone should not automatically trigger FCM.",
+          "Neutrophilic leukocytosis is not generally an indication for FCM when blasts are absent.",
+          "Isolated polycythemia and basophilia are not sufficient to warrant FCM."
+        ],
+        "change_category": "admin_only"
+      }
+    },
+    {
+      "lcd_id": "L34771",
+      "title": "Immune Globulins",
+      "stratum": "general",
+      "status": "A",
+      "in_cleaned_32": true,
+      "drop_reason": null,
+      "total_reward": 0.8403,
+      "format_valid": true,
+      "clinical_criteria_f1": 0.3257,
+      "negated_exclusions_f1": 1.0,
+      "linked_article_f1": 1.0,
+      "change_category_match": true,
+      "negation_flips": 0,
+      "max_verbatim_copy_ratio": 0.0,
+      "mega_clause_flag": false,
+      "failure_tags": [
+        "Missed Criteria"
+      ],
+      "prediction_parsed": {
+        "lcd_id": "L34771",
+        "linked_article_ids": [
+          "A56900",
+          "A57554"
+        ],
+        "added_icd10": [],
+        "removed_icd10": [],
+        "clinical_criteria_changes": [
+          "IVIG for prophylaxis in congenital or acquired agammaglobulinemia (IgG < 200 mg/dL) against encapsulated bacteria.",
+          "Varicella-zoster IG for exposed, susceptible individuals with documented HIV, immunosuppressive therapy, leukemia/lymphoma, or newborn chickenpox exposure.",
+          "Hepatitis A IG for post-exposure prophylaxis within 2 weeks of exposure.",
+          "Measles IG for susceptible patients exposed <3 days prior, with documented lack of vaccination or prior measles infection."
+        ],
+        "negated_exclusions": [],
+        "change_category": "admin_only"
+      }
+    },
+    {
+      "lcd_id": "L36393",
+      "title": "Controlled Substance Monitoring and Drugs of Abuse Testing",
+      "stratum": "general",
+      "status": "A",
+      "in_cleaned_32": true,
+      "drop_reason": null,
+      "total_reward": 0.8732,
+      "format_valid": true,
+      "clinical_criteria_f1": 0.4648,
+      "negated_exclusions_f1": 1.0,
+      "linked_article_f1": 1.0,
+      "change_category_match": true,
+      "negation_flips": 0,
+      "max_verbatim_copy_ratio": 0.5862,
+      "mega_clause_flag": false,
+      "failure_tags": [
+        "Missed Criteria"
+      ],
+      "prediction_parsed": {
+        "lcd_id": "L36393",
+        "linked_article_ids": [
+          "A57077"
+        ],
+        "added_icd10": [],
+        "removed_icd10": [],
+        "clinical_criteria_changes": [
+          "Urine drug testing (UDT) is medically necessary to identify the presence or absence of drugs or drug classes in the body for safe medication management of prescribed substances in risk-stratified pain management patients or to identify and treat substance use disorders.",
+          "Presumptive UDT is medically necessary to determine the presence or absence of drugs or drug classes in a urine sample, while definitive UDT is medically necessary to identify specific medications, illicit substances, and metabolites.",
+          "Specimen validity testing is medically necessary to ensure urine specimens are consistent with normal human urine and have not been adulterated or substituted.",
+          "Point of care testing (POCT) is medically necessary for immediate test results for the immediate management of the patient when the patient and physician are in the same location."
+        ],
+        "negated_exclusions": [],
+        "change_category": "admin_only"
+      }
+    },
+    {
+      "lcd_id": "L36402",
+      "title": "Allergy Testing",
+      "stratum": "general",
+      "status": "R",
+      "in_cleaned_32": true,
+      "drop_reason": null,
+      "total_reward": 0.772,
+      "format_valid": true,
+      "clinical_criteria_f1": 0.696,
+      "negated_exclusions_f1": 0.2568,
+      "linked_article_f1": 1.0,
+      "change_category_match": true,
+      "negation_flips": 0,
+      "max_verbatim_copy_ratio": 0.4286,
+      "mega_clause_flag": false,
+      "failure_tags": [
+        "Missed Exclusion"
+      ],
+      "prediction_parsed": {
+        "lcd_id": "L36402",
+        "linked_article_ids": [
+          "A57473"
+        ],
+        "added_icd10": [],
+        "removed_icd10": [],
+        "clinical_criteria_changes": [
+          "Skin testing must be based on a complete history and physical exam.",
+          "Antigens must be proven efficacious via peer-reviewed studies and exist in the patient's environment with reasonable exposure probability.",
+          "Percutaneous testing is preferred for IgE-mediated reactions to inhalants, foods, hymenoptera, and specific drugs.",
+          "Skin testing is not covered for non-IgE-mediated reactions or for non-acute, non-life-threatening conditions."
+        ],
+        "negated_exclusions": [
+          "Skin testing is not covered for non-IgE-mediated reactions or for non-acute, non-life-threatening conditions."
+        ],
+        "change_category": "admin_only"
+      }
+    },
+    {
+      "lcd_id": "L39121",
+      "title": "Treatment of Varicose Veins of the Lower Extremities",
+      "stratum": "general",
+      "status": "A",
+      "in_cleaned_32": true,
+      "drop_reason": null,
+      "total_reward": 0.8455,
+      "format_valid": true,
+      "clinical_criteria_f1": 0.3478,
+      "negated_exclusions_f1": 1.0,
+      "linked_article_f1": 1.0,
+      "change_category_match": true,
+      "negation_flips": 0,
+      "max_verbatim_copy_ratio": 0.0,
+      "mega_clause_flag": false,
+      "failure_tags": [
+        "Missed Criteria"
+      ],
+      "prediction_parsed": {
+        "lcd_id": "L39121",
+        "linked_article_ids": [
+          "A58876"
+        ],
+        "added_icd10": [],
+        "removed_icd10": [],
+        "clinical_criteria_changes": [
+          "Chronic venous disease must be confirmed by venous duplex ultrasound showing venous reflux (>500 ms for superficial/perforator veins, >1000 ms for deep veins).",
+          "CEAP classification is used to categorize clinical presentation, etiology, anatomy, and pathophysiology of chronic venous disorders."
+        ],
+        "negated_exclusions": [],
+        "change_category": "admin_only"
+      }
+    },
+    {
+      "lcd_id": "L39851",
+      "title": "Artificial Intelligence Enabled CT Based Quantitative Coronary Topography (AI-QCT)/Coronary Plaque Analysis (AI-CPA)",
+      "stratum": "general",
+      "status": "A",
+      "in_cleaned_32": true,
+      "drop_reason": null,
+      "total_reward": 0.8508,
+      "format_valid": true,
+      "clinical_criteria_f1": 0.6881,
+      "negated_exclusions_f1": 0.589,
+      "linked_article_f1": 1.0,
+      "change_category_match": true,
+      "negation_flips": 0,
+      "max_verbatim_copy_ratio": 0.75,
+      "mega_clause_flag": false,
+      "failure_tags": [],
+      "prediction_parsed": {
+        "lcd_id": "L39851",
+        "linked_article_ids": [
+          "A59721"
+        ],
+        "added_icd10": [],
+        "removed_icd10": [],
+        "clinical_criteria_changes": [
+          "Reasonable and medically necessary for acute or stable chest pain with no known CAD and eligible for CCTA.",
+          "CCTA must classify patient as intermediate risk, CAD-RADS 1-3, or negative/inconclusive for ACS.",
+          "AI-QCT/AI-CPA must be performed after base CCTA is completed and interpreted.",
+          "Software must be FDA cleared or approved."
+        ],
+        "negated_exclusions": [
+          "Not reasonable/necessary for screening (no signs, symptoms, or disease).",
+          "Not reasonable/necessary when there are contraindications to CCTA.",
+          "Not reasonable/necessary in conjunction with invasive coronary catheterization.",
+          "Not reasonable/necessary in the presence of normal CCTA results (CAD-RADS=0 or no plaque disease).",
+          "Not reasonable/necessary in the presence of high-grade stenosis (>70%) or CAD-RADS 4-5.",
+          "Not reasonable/necessary within 30 days of MI or with unstable coronary symptoms.",
+          "Not reasonable/necessary for disease surveillance."
+        ],
+        "change_category": "admin_only"
+      }
+    },
+    {
+      "lcd_id": "L40244",
+      "title": "Temporary Nontherapeutic Ambulatory Cardiac Monitoring Devices",
+      "stratum": "general",
+      "status": "A",
+      "in_cleaned_32": true,
+      "drop_reason": null,
+      "total_reward": 0.6237,
+      "format_valid": true,
+      "clinical_criteria_f1": 0.1584,
+      "negated_exclusions_f1": 0.0,
+      "linked_article_f1": 1.0,
+      "change_category_match": true,
+      "negation_flips": 0,
+      "max_verbatim_copy_ratio": 0.3571,
+      "mega_clause_flag": false,
+      "failure_tags": [
+        "Missed Criteria",
+        "Missed Exclusion"
+      ],
+      "prediction_parsed": {
+        "lcd_id": "L40244",
+        "linked_article_ids": [
+          "A60292"
+        ],
+        "added_icd10": [],
+        "removed_icd10": [],
+        "clinical_criteria_changes": [
+          "Reasonable and necessary for temporary nontherapeutic ambulatory cardiac monitoring devices (TNACMD) when symptoms (palpitations, dizziness, presyncope, syncope, chest pain, shortness of breath) occur infrequently (>24 hours between episodes).",
+          "Monitoring is necessary to regulate medication management such as antiarrhythmic drugs, or to evaluate the effectiveness of antiarrhythmic therapy.",
+          "Monitoring is necessary to evaluate the effectiveness of antiarrhythmic therapy, or to determine the need for implantable cardioverter-defibrillator (ICD) therapy.",
+          "Monitoring is necessary to evaluate the effectiveness of antiarrhythmic therapy, or to determine the need for implantable cardioverter-defibrillator (ICD) therapy."
+        ],
+        "negated_exclusions": [],
+        "change_category": "admin_only"
+      }
+    },
+    {
+      "lcd_id": "L34912",
+      "title": "Genetic Testing for Lynch Syndrome",
+      "stratum": "moldx_oncology",
+      "status": "A",
+      "in_cleaned_32": true,
+      "drop_reason": null,
+      "total_reward": 0.6666,
+      "format_valid": true,
+      "clinical_criteria_f1": 0.4253,
+      "negated_exclusions_f1": 0.0,
+      "linked_article_f1": 1.0,
+      "change_category_match": true,
+      "negation_flips": 0,
+      "max_verbatim_copy_ratio": 0.0455,
+      "mega_clause_flag": false,
+      "failure_tags": [
+        "Missed Criteria",
+        "Missed Exclusion"
+      ],
+      "prediction_parsed": {
+        "lcd_id": "L34912",
+        "linked_article_ids": [
+          "A57450"
+        ],
+        "added_icd10": [],
+        "removed_icd10": [],
+        "clinical_criteria_changes": [
+          "Genetic testing for Lynch Syndrome (LS) is limited to a stepped approach for MSI/IHC screening, BRAF mutation, MLH1 promoter hypermethylation, and targeted MMR germ-line gene testing in patients suspected of LS.",
+          "LS is an autosomal dominant syndrome caused by mutations in MLH1, MSH2, MSH6, PMS2, or EPCAM, with 70-90% of LS families due to MLH1 or MSH2 mutations.",
+          "LS is associated with 2-3% of all colorectal cancers, 75% lifetime CRC risk by age 70, and increased risks for endometrial, ovarian, gastric, and other cancers."
+        ],
+        "negated_exclusions": [],
+        "change_category": "admin_only"
+      }
+    },
+    {
+      "lcd_id": "L36159",
+      "title": "MolDX: Genetic Testing for Hypercoagulability / Thrombophilia (Factor V Leiden, Factor II Prothrombin, and MTHFR)",
+      "stratum": "moldx_oncology",
+      "status": "R",
+      "in_cleaned_32": true,
+      "drop_reason": null,
+      "total_reward": 0.8142,
+      "format_valid": true,
+      "clinical_criteria_f1": 0.5953,
+      "negated_exclusions_f1": 0.4992,
+      "linked_article_f1": 1.0,
+      "change_category_match": true,
+      "negation_flips": 0,
+      "max_verbatim_copy_ratio": 0.3636,
+      "mega_clause_flag": false,
+      "failure_tags": [
+        "Missed Exclusion"
+      ],
+      "prediction_parsed": {
+        "lcd_id": "L36159",
+        "linked_article_ids": [
+          "A57424"
+        ],
+        "added_icd10": [],
+        "removed_icd10": [],
+        "clinical_criteria_changes": [
+          "Genetic testing for FVL, F2 G20210A, and MTHFR is non-covered except for pregnant patients with personal VTE and transient risk factors not on anticoagulant prophylaxis.",
+          "Testing is indicated for pregnant patients with personal VTE and transient risk factors not on anticoagulant prophylaxis to inform antenatal prophylaxis management.",
+          "Testing is non-covered for pregnant women due to small Medicare (disabled) patient population, but claims can be appealed with medical records showing necessity and anticoagulant management changes."
+        ],
+        "negated_exclusions": [
+          "Medicare does not add coverage of thrombophilia testing for pregnant women due to small Medicare (disabled) patient population.",
+          "Testing for FVL, F2 G20210A, and MTHFR is non-covered for all risk factors, signs, symptoms, diseases, or conditions, including cardiovascular risk assessment, except for pregnant patients."
+        ],
+        "change_category": "admin_only"
+      }
+    },
+    {
+      "lcd_id": "L36551",
+      "title": "MolDX: HLA-DQB1*06:02 Testing for Narcolepsy",
+      "stratum": "moldx_oncology",
+      "status": "A",
+      "in_cleaned_32": true,
+      "drop_reason": null,
+      "total_reward": 0.7081,
+      "format_valid": true,
+      "clinical_criteria_f1": 0.0,
+      "negated_exclusions_f1": 0.4559,
+      "linked_article_f1": 1.0,
+      "change_category_match": true,
+      "negation_flips": 0,
+      "max_verbatim_copy_ratio": 0.2857,
+      "mega_clause_flag": false,
+      "failure_tags": [
+        "Missed Exclusion"
+      ],
+      "prediction_parsed": {
+        "lcd_id": "L36551",
+        "linked_article_ids": [
+          "A57441"
+        ],
+        "added_icd10": [],
+        "removed_icd10": [],
+        "clinical_criteria_changes": [
+          "HLA-DQB1*06:02 typing is experimental/investigational/unproven for all populations.",
+          "HLA-DQB1*06:02 typing cannot confirm, rule out, or quantify narcolepsy risk.",
+          "Narcolepsy is diagnosed via physical exam, medical history, polysomnogram, MSLT, and low CSF hypocretin-1 levels (ICSD-3/DSM-5).",
+          "Narcolepsy is multifactorial, with HLA-DQB1*06:02 as a risk haplotype but not sufficient for diagnosis."
+        ],
+        "negated_exclusions": [
+          "HLA-DQB1*06:02 typing is not considered medically necessary for the diagnosis or treatment of narcolepsy."
+        ],
+        "change_category": "admin_only"
+      }
+    },
+    {
+      "lcd_id": "L37001",
+      "title": "MolDX: MGMT Promoter Methylation Analysis",
+      "stratum": "moldx_oncology",
+      "status": "A",
+      "in_cleaned_32": true,
+      "drop_reason": null,
+      "total_reward": 0.8544,
+      "format_valid": true,
+      "clinical_criteria_f1": 0.3854,
+      "negated_exclusions_f1": 1.0,
+      "linked_article_f1": 1.0,
+      "change_category_match": true,
+      "negation_flips": 0,
+      "max_verbatim_copy_ratio": 0.75,
+      "mega_clause_flag": false,
+      "failure_tags": [
+        "Missed Criteria"
+      ],
+      "prediction_parsed": {
+        "lcd_id": "L37001",
+        "linked_article_ids": [
+          "A57577"
+        ],
+        "added_icd10": [],
+        "removed_icd10": [],
+        "clinical_criteria_changes": [
+          "Limited coverage for MGMT promoter methylation analysis in high-grade malignant glioma (e.g., GBM, anaplastic astrocytoma).",
+          "Testing is reasonable and necessary when used to guide first-line adjuvant treatment decisions between radiation therapy/temozolomide or other chemotherapy.",
+          "Requires physician use of MGMT testing results to determine treatment plan.",
+          "Assumes therapy is considered beneficial for the specific patient."
+        ],
+        "negated_exclusions": [],
+        "change_category": "admin_only"
+      }
+    },
+    {
+      "lcd_id": "L37887",
+      "title": "MolDX: Envisia™, Veracyte™, Idiopathic Pulmonary Fibrosis Diagnostic Test",
+      "stratum": "moldx_oncology",
+      "status": "A",
+      "in_cleaned_32": true,
+      "drop_reason": null,
+      "total_reward": 0.9102,
+      "format_valid": true,
+      "clinical_criteria_f1": 0.6209,
+      "negated_exclusions_f1": 1.0,
+      "linked_article_f1": 1.0,
+      "change_category_match": true,
+      "negation_flips": 0,
+      "max_verbatim_copy_ratio": 0.8333,
+      "mega_clause_flag": false,
+      "failure_tags": [],
+      "prediction_parsed": {
+        "lcd_id": "L37887",
+        "linked_article_ids": [
+          "A57419"
+        ],
+        "added_icd10": [],
+        "removed_icd10": [],
+        "clinical_criteria_changes": [
+          "Limited coverage for Envisia™ Genomic Classifier (Veracyte™) in ILD patients suspected of IPF without a definitive UIP HRCT pattern.",
+          "Test is intended to provide a categorical UIP or non-UIP result to guide treatment without surgical lung biopsy.",
+          "IPF suspicion increases significantly in patients >60 years of age when HRCT is not definitive.",
+          "Test is performed on less-invasive bronchoscopy transbronchial biopsy (TBB) samples."
+        ],
+        "negated_exclusions": [],
+        "change_category": "admin_only"
+      }
+    },
+    {
+      "lcd_id": "L37921",
+      "title": "MolDX: Inivata™, InVisionFirst®, Liquid Biopsy for Patients with Lung Cancer",
+      "stratum": "moldx_oncology",
+      "status": "A",
+      "in_cleaned_32": true,
+      "drop_reason": null,
+      "total_reward": 0.9248,
+      "format_valid": true,
+      "clinical_criteria_f1": 0.6824,
+      "negated_exclusions_f1": 1.0,
+      "linked_article_f1": 1.0,
+      "change_category_match": true,
+      "negation_flips": 0,
+      "max_verbatim_copy_ratio": 0.3214,
+      "mega_clause_flag": false,
+      "failure_tags": [],
+      "prediction_parsed": {
+        "lcd_id": "L37921",
+        "linked_article_ids": [
+          "A56333"
+        ],
+        "added_icd10": [],
+        "removed_icd10": [],
+        "clinical_criteria_changes": [
+          "Limited coverage for InVisionFirst® Lung (Inivata™) plasma-based CGP for advanced (Stage IIIB/IV) NSCLC at diagnosis or progression.",
+          "At diagnosis: used when EGFR SNVs/indels, ALK/ROS1 rearrangements, and BRAF SNVs are not available and tissue-based CGP is infeasible (QNS or invasive biopsy contraindicated).",
+          "At progression: used for patients progressing on chemotherapy or immunotherapy who have not been tested for EGFR SNVs/indels, ALK/ROS1 rearrangements, and BRAF SNVs, and for whom tissue-based CGP is infeasible.",
+          "For patients progressing on EGFR TKIs, tissue-based genotyping should be considered if no genetic alteration is detected or ctDNA is insufficient/not detected."
+        ],
+        "negated_exclusions": [],
+        "change_category": "admin_only"
+      }
+    },
+    {
+      "lcd_id": "L38292",
+      "title": "MolDX: Prostate Cancer Genomic Classifier Assay for Men with Localized Disease",
+      "stratum": "moldx_oncology",
+      "status": "A",
+      "in_cleaned_32": true,
+      "drop_reason": null,
+      "total_reward": 0.8844,
+      "format_valid": true,
+      "clinical_criteria_f1": 0.5119,
+      "negated_exclusions_f1": 1.0,
+      "linked_article_f1": 1.0,
+      "change_category_match": true,
+      "negation_flips": 0,
+      "max_verbatim_copy_ratio": 0.0,
+      "mega_clause_flag": false,
+      "failure_tags": [],
+      "prediction_parsed": {
+        "lcd_id": "L38292",
+        "linked_article_ids": [
+          "A58343"
+        ],
+        "added_icd10": [],
+        "removed_icd10": [],
+        "clinical_criteria_changes": [
+          "Covered for localized or biochemically recurrent prostate cancer with life expectancy ≥10 years and consideration for active surveillance, definitive therapy, or salvage therapy.",
+          "Requires FFPE prostate biopsy tissue with ≥0.5 mm linear tumor diameter or FFPE resection specimen.",
+          "Results must guide treatment per established guidelines, and patient must not have received prior pelvic radiation or ADT.",
+          "Patient must be monitored per standards of care for disease progression."
+        ],
+        "negated_exclusions": [],
+        "change_category": "admin_only"
+      }
+    },
+    {
+      "lcd_id": "L38329",
+      "title": "MolDX: Predictive Classifiers for Early Stage Non-Small Cell Lung Cancer",
+      "stratum": "moldx_oncology",
+      "status": "R",
+      "in_cleaned_32": true,
+      "drop_reason": null,
+      "total_reward": 0.9273,
+      "format_valid": true,
+      "clinical_criteria_f1": 0.6932,
+      "negated_exclusions_f1": 1.0,
+      "linked_article_f1": 1.0,
+      "change_category_match": true,
+      "negation_flips": 0,
+      "max_verbatim_copy_ratio": 0.0769,
+      "mega_clause_flag": false,
+      "failure_tags": [],
+      "prediction_parsed": {
+        "lcd_id": "L38329",
+        "linked_article_ids": [
+          "A57330"
+        ],
+        "added_icd10": [],
+        "removed_icd10": [],
+        "clinical_criteria_changes": [
+          "Non-squamous NSCLC <5cm with no positive lymph nodes (AJCC 8th edition Stages I and IIa).",
+          "Beneficiary must be sufficiently healthy to tolerate chemotherapy.",
+          "Adjuvant platinum-containing chemotherapy must be considered.",
+          "Test must be ordered by a physician treating the patient for NSCLC (medical oncologist, surgeon, or radiation oncologist)."
+        ],
+        "negated_exclusions": [],
+        "change_category": "admin_only"
+      }
+    },
+    {
+      "lcd_id": "L38351",
+      "title": "MolDX: Repeat Germline Testing",
+      "stratum": "moldx_oncology",
+      "status": "A",
+      "in_cleaned_32": true,
+      "drop_reason": null,
+      "total_reward": 0.6869,
+      "format_valid": true,
+      "clinical_criteria_f1": 0.5517,
+      "negated_exclusions_f1": 0.0,
+      "linked_article_f1": 1.0,
+      "change_category_match": true,
+      "negation_flips": 0,
+      "max_verbatim_copy_ratio": 1.0,
+      "mega_clause_flag": false,
+      "failure_tags": [
+        "Missed Exclusion"
+      ],
+      "prediction_parsed": {
+        "lcd_id": "L38351",
+        "linked_article_ids": [
+          "A57331"
+        ],
+        "added_icd10": [],
+        "removed_icd10": [],
+        "clinical_criteria_changes": [
+          "Germline testing is reasonable and necessary if it includes non-duplicative genetic content with established clinical utility.",
+          "Unit of service (UOS) for any one specific germline DNA or RNA-based test is limited to one per lifetime.",
+          "Providers must be aware of prior germline testing to avoid billing for duplicate services.",
+          "Clinicians should verify if the test is covered and avoid ordering repeat germline testing."
+        ],
+        "negated_exclusions": [],
+        "change_category": "admin_only"
+      }
+    },
+    {
+      "lcd_id": "L38394",
+      "title": "MolDX: Pharmacogenomics Testing",
+      "stratum": "moldx_oncology",
+      "status": "A",
+      "in_cleaned_32": true,
+      "drop_reason": null,
+      "total_reward": 0.6729,
+      "format_valid": true,
+      "clinical_criteria_f1": 0.4645,
+      "negated_exclusions_f1": 0.0,
+      "linked_article_f1": 1.0,
+      "change_category_match": true,
+      "negation_flips": 0,
+      "max_verbatim_copy_ratio": 0.5455,
+      "mega_clause_flag": false,
+      "failure_tags": [
+        "Missed Criteria",
+        "Missed Exclusion"
+      ],
+      "prediction_parsed": {
+        "lcd_id": "L38394",
+        "linked_article_ids": [
+          "A58324"
+        ],
+        "added_icd10": [],
+        "removed_icd10": [],
+        "clinical_criteria_changes": [
+          "PGx testing is reasonable and necessary only when medically necessary, appropriate, and approved medications are being considered or administered, and the drugs have FDA or CPIC-defined gene-drug interactions.",
+          "PGx tests must demonstrate analytical validity, clinical validity, and clinical utility through a required technical assessment.",
+          "PGx tests are limited to germline tests and must adhere to other relevant germline testing policies.",
+          "PGx tests are indicated only when the selection of therapeutic agents is derived from clinical factors/necessity, not from the PGx test itself."
+        ],
+        "negated_exclusions": [],
+        "change_category": "admin_only"
+      }
+    },
+    {
+      "lcd_id": "L38566",
+      "title": "MolDX: Phenotypic Biomarker Detection in Circulating Tumor Cells",
+      "stratum": "moldx_oncology",
+      "status": "A",
+      "in_cleaned_32": true,
+      "drop_reason": null,
+      "total_reward": 0.6488,
+      "format_valid": true,
+      "clinical_criteria_f1": 0.3145,
+      "negated_exclusions_f1": 0.0,
+      "linked_article_f1": 1.0,
+      "change_category_match": true,
+      "negation_flips": 0,
+      "max_verbatim_copy_ratio": 0.2778,
+      "mega_clause_flag": false,
+      "failure_tags": [
+        "Missed Criteria",
+        "Missed Exclusion"
+      ],
+      "prediction_parsed": {
+        "lcd_id": "L38566",
+        "linked_article_ids": [
+          "A58021"
+        ],
+        "added_icd10": [],
+        "removed_icd10": [],
+        "clinical_criteria_changes": [
+          "Covered when cancer has established biomarker testing (ASCO/NCCN) and the biomarker has peer-reviewed clinical utility (CU) for the intended cancer type and patient population.",
+          "CTC-based biomarker testing is covered when tissue-based testing is infeasible (e.g., insufficient quantity, invasive biopsy contraindicated) or will not provide sufficient information for medical management.",
+          "Testing must complete a comprehensive MolDX Technical Assessment (TA) to establish Analytical Validity (AV), Clinical Validity (CV), and Clinical Utility (CU) as Reasonable and Necessary.",
+          "Clinical Validation must demonstrate performance equivalent or superior to tissue-based testing or another accepted test for the same biomarker and intended use."
+        ],
+        "negated_exclusions": [],
+        "change_category": "admin_only"
+      }
+    },
+    {
+      "lcd_id": "L38822",
+      "title": "MolDX: Minimal Residual Disease Testing for Cancer",
+      "stratum": "moldx_oncology",
+      "status": "A",
+      "in_cleaned_32": true,
+      "drop_reason": null,
+      "total_reward": 0.8875,
+      "format_valid": true,
+      "clinical_criteria_f1": 0.5249,
+      "negated_exclusions_f1": 1.0,
+      "linked_article_f1": 1.0,
+      "change_category_match": true,
+      "negation_flips": 0,
+      "max_verbatim_copy_ratio": 0.1538,
+      "mega_clause_flag": false,
+      "failure_tags": [],
+      "prediction_parsed": {
+        "lcd_id": "L38822",
+        "linked_article_ids": [
+          "A58434",
+          "A58998"
+        ],
+        "added_icd10": [],
+        "removed_icd10": [],
+        "clinical_criteria_changes": [
+          "MRD testing is limited to patients with a personal history of cancer within the test's intended use.",
+          "Test must identify recurrence/progression before clinical/radiological evidence and demonstrate sensitivity/specificity comparable to or superior to standard-of-care monitoring.",
+          "Test must preclude other surveillance tests unless required to confirm findings or medically required for further management.",
+          "For therapeutic response monitoring, test must demonstrate clinical validity in published literature for the explicit therapy indication."
+        ],
+        "negated_exclusions": [],
+        "change_category": "admin_only"
+      }
+    },
+    {
+      "lcd_id": "L38997",
+      "title": "MolDX: Molecular Biomarkers to Risk-Stratify Patients at Increased Risk for Prostate Cancer",
+      "stratum": "moldx_oncology",
+      "status": "A",
+      "in_cleaned_32": true,
+      "drop_reason": null,
+      "total_reward": 0.8034,
+      "format_valid": true,
+      "clinical_criteria_f1": 0.5249,
+      "negated_exclusions_f1": 0.5011,
+      "linked_article_f1": 1.0,
+      "change_category_match": true,
+      "negation_flips": 0,
+      "max_verbatim_copy_ratio": 0.3243,
+      "mega_clause_flag": false,
+      "failure_tags": [],
+      "prediction_parsed": {
+        "lcd_id": "L38997",
+        "linked_article_ids": [
+          "A58713"
+        ],
+        "added_icd10": [],
+        "removed_icd10": [],
+        "clinical_criteria_changes": [
+          "Molecular DNA/RNA biomarker tests are limited to men without an established prostate cancer diagnosis, who are candidates for prostate biopsy or repeat biopsy per NCCN/ASCO/AUA guidelines.",
+          "For men ≤75 years: PSA (or adjusted PSA) >3 and <10 ng/mL AND/OR DRE very suspicious for cancer; for men >75 years: PSA (or adjusted PSA) ≥4 and <10 ng/mL AND/OR DRE very suspicious for cancer.",
+          "Repeat PSA and/or DRE testing is required for patients under consideration for a repeat biopsy.",
+          "Beneficiaries must not have had a prostate biopsy or have had a previous negative or non-malignant but abnormal histopathology finding (e.g., ASAP, HGPIN)."
+        ],
+        "negated_exclusions": [
+          "Molecular biomarker tests are not covered for men with an established diagnosis of prostate cancer.",
+          "Molecular biomarker tests are not covered for men with PSA >10 ng/mL who are being considered for repeat biopsy unless the biomarker test is validated in men with PSA >10 ng/mL and a multiparametric MRI (mpMRI) is negative, if performed."
+        ],
+        "change_category": "admin_only"
+      }
+    },
+    {
+      "lcd_id": "L39044",
+      "title": "MolDX: Molecular Syndromic Panels for Infectious Disease Pathogen Identification Testing",
+      "stratum": "moldx_oncology",
+      "status": "A",
+      "in_cleaned_32": true,
+      "drop_reason": null,
+      "total_reward": 0.8254,
+      "format_valid": true,
+      "clinical_criteria_f1": 0.3907,
+      "negated_exclusions_f1": 0.682,
+      "linked_article_f1": 1.0,
+      "change_category_match": true,
+      "negation_flips": 0,
+      "max_verbatim_copy_ratio": 1.0,
+      "mega_clause_flag": false,
+      "failure_tags": [
+        "Missed Criteria"
+      ],
+      "prediction_parsed": {
+        "lcd_id": "L39044",
+        "linked_article_ids": [
+          "A58761"
+        ],
+        "added_icd10": [],
+        "removed_icd10": [],
+        "clinical_criteria_changes": [
+          "Covered for immunocompetent patients with active infection or infection-associated complications requiring pathogen identification.",
+          "Covered for immunocompromised patients with atypical presentations, with one-time testing for pre-transplant evaluations.",
+          "Covered for epidemiologic indications (e.g., Urogenital/Anogenital Panel) when appropriate.",
+          "Covered for panels detecting >1 pathogen, with distinction between small (up to 5 pathogens) and expanded (≥6 pathogens) panels."
+        ],
+        "negated_exclusions": [
+          "NOT a coverage policy for metagenomic next-generation sequencing, mass spectrometry, or fluorescence in situ hybridization (FISH).",
+          "NOT a coverage policy for inpatient testing."
+        ],
+        "change_category": "admin_only"
+      }
+    },
+    {
+      "lcd_id": "L39084",
+      "title": "Genetic Testing for Cardiovascular Disease",
+      "stratum": "moldx_oncology",
+      "status": "A",
+      "in_cleaned_32": true,
+      "drop_reason": null,
+      "total_reward": 0.5074,
+      "format_valid": true,
+      "clinical_criteria_f1": 0.4348,
+      "negated_exclusions_f1": 0.0,
+      "linked_article_f1": 1.0,
+      "change_category_match": false,
+      "negation_flips": 0,
+      "max_verbatim_copy_ratio": 0.7368,
+      "mega_clause_flag": false,
+      "failure_tags": [
+        "Missed Criteria",
+        "Missed Exclusion",
+        "Wrong Revision Category"
+      ],
+      "prediction_parsed": {
+        "lcd_id": "L39084",
+        "linked_article_ids": [
+          "A58797"
+        ],
+        "added_icd10": [],
+        "removed_icd10": [],
+        "clinical_criteria_changes": [
+          "Genetic testing for hereditary cardiovascular disease is medically reasonable and necessary if the patient has rigorous disease-appropriate phenotyping to establish clinical diagnosis or suspected diagnosis for which the test results would directly impact the patient's condition, prior to ordering the test.",
+          "The evidence for the gene-disease association must be evaluated by the evidence-based, transparent, peer-reviewed process of the National Institutes of Health (NIH) sponsored Clinical Genome Resource (ClinGen) and must demonstrate actionability in clinical decision making."
+        ],
+        "negated_exclusions": [],
+        "change_category": "prose_clinical"
+      }
+    },
+    {
+      "lcd_id": "L39276",
+      "title": "MolDX: Molecular Testing for Detection of Upper Gastrointestinal Metaplasia, Dysplasia, and Neoplasia",
+      "stratum": "moldx_oncology",
+      "status": "A",
+      "in_cleaned_32": true,
+      "drop_reason": null,
+      "total_reward": 0.7923,
+      "format_valid": true,
+      "clinical_criteria_f1": 0.468,
+      "negated_exclusions_f1": 0.4931,
+      "linked_article_f1": 1.0,
+      "change_category_match": true,
+      "negation_flips": 0,
+      "max_verbatim_copy_ratio": 0.0,
+      "mega_clause_flag": false,
+      "failure_tags": [
+        "Missed Criteria",
+        "Missed Exclusion"
+      ],
+      "prediction_parsed": {
+        "lcd_id": "L39276",
+        "linked_article_ids": [
+          "A59051"
+        ],
+        "added_icd10": [],
+        "removed_icd10": [],
+        "clinical_criteria_changes": [
+          "Beneficiary must be actively managed for GERD/NDBE and have ≥3 BE risk factors.",
+          "Test must identify dysplastic patients for endoscopic treatment/surveillance or non-dysplastic patients for surveillance.",
+          "Test must demonstrate AV, CV, and technical assessment to establish Reasonable and Necessary status.",
+          "Test must be used to determine treatment/management and be within the population for which it was developed/validated."
+        ],
+        "negated_exclusions": [
+          "Not covered: Molecular tests for upper GI metaplasia/dysplasia/neoplasia (non-covered by this contractor).",
+          "Not covered: Tests performed for patients with prior dysplasia or esophageal carcinoma.",
+          "Not covered: Tests performed more frequently than recommended by national/society guidelines."
+        ],
+        "change_category": "admin_only"
+      }
+    },
+    {
+      "lcd_id": "L39684",
+      "title": "MolDX: Molecular Testing for Risk Stratification of Thyroid Nodules",
+      "stratum": "moldx_oncology",
+      "status": "R",
+      "in_cleaned_32": true,
+      "drop_reason": null,
+      "total_reward": 0.7751,
+      "format_valid": true,
+      "clinical_criteria_f1": 0.4352,
+      "negated_exclusions_f1": 0.4437,
+      "linked_article_f1": 1.0,
+      "change_category_match": true,
+      "negation_flips": 0,
+      "max_verbatim_copy_ratio": 0.4167,
+      "mega_clause_flag": false,
+      "failure_tags": [
+        "Missed Criteria",
+        "Missed Exclusion"
+      ],
+      "prediction_parsed": {
+        "lcd_id": "L39684",
+        "linked_article_ids": [
+          "A59511"
+        ],
+        "added_icd10": [],
+        "removed_icd10": [],
+        "clinical_criteria_changes": [
+          "Covered for indeterminate (Bethesda III-IV) or Bethesda V nodules with no prior same/similar assay testing.",
+          "Results guide surgical decision-making after clinical, radiographic, and cytologic evaluation.",
+          "Test must demonstrate analytical and clinical validity, and be validated in a cohort not used for algorithm development.",
+          "Test must show performance equal to or better than current services and be used in a defined population."
+        ],
+        "negated_exclusions": [
+          "NGS performed to identify genetic variants in malignant samples is not within the scope of this policy."
+        ],
+        "change_category": "admin_only"
+      }
+    }
+  ]
+}
